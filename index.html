@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Team Empire Performance</title>
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#12284c"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="login-anim.css"><meta name="theme-color" content="#12284c"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="robots" content="noindex,nofollow">
 <style>
 :root{--bg:#e8f1fc;--bg2:#dbe8fb;--card:#fff;--ink:#12284c;--mut:#64748b;--line:#e2e8f0;--blue:#2563eb;--cyan:#06b6d4;--vio:#7c3aed;--grn:#10b981;--amb:#f59e0b;--pnk:#ec4899;--org:#f97316;--gold:#c9a24b;--shadow:0 6px 24px rgba(37,99,235,.10);--r:18px}
 [data-t=dark]{--bg:#0b1426;--bg2:#101c34;--card:#14213b;--ink:#e6edf8;--mut:#93a4c0;--line:#243556;--shadow:0 6px 24px rgba(0,0,0,.35)}
@@ -345,4 +346,5 @@ $('#lo').onclick=()=>{sessionStorage.removeItem('te-auth');location.hash='';loca
 addEventListener('hashchange',()=>{if(!S||$('#shell').hidden)return;const q=new URLSearchParams(location.hash.slice(1)),v=q.get('v')||'ov',aa=q.get('a')||'',mm=q.get('m')||st.m;if(v!==st.v||aa!==(st.a||'')||mm!==st.m){st.v=v;st.a=aa||st.a;st.m=S.months.includes(mm)?mm:st.m;FX.go(()=>render(),AUD.includes(v))}});
 const saved=sessionStorage.getItem('te-auth');
 if(saved)dataP.then(()=>{setRole(saved);enter()},()=>{});else FX.login(check,role=>{setRole(role);const a=ROLE.type=='agent'?ag(ROLE.eid):null;FX.welcome(a?agentStats(a):wStats(),enter,a?{name:a.name,photo:a.photo}:null)});
-</script></body></html>
+</script><script src="login-anim.js"></script>
+</body></html>

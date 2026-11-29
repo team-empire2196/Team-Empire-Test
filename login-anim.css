@@ -1,0 +1,71 @@
+/* Team Empire: paint-splash login animation. Add-on only: it does not change the galaxy background or any existing style.
+   Layers (z-index): existing #login = 90, this overlay #la = 91, welcome screen = 95. */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+
+#la { position: fixed; inset: 0; z-index: 91; display: grid; place-items: center; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity .35s ease;
+  font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --gold: #d9ae4a; --gold2: #ffd978; --navy: #12284c; --navy2: #1d3f7a; }
+#la.on { opacity: 1; pointer-events: auto; }
+#la.leave { opacity: 0; pointer-events: none; }
+#login.la-on .lgc { visibility: hidden; }               /* the old card stays in the page (it still does the real sign-in) but is not shown */
+
+/* ---------- cartoon boy ---------- */
+#la-boy { position: absolute; left: 50%; bottom: calc(9vh + env(safe-area-inset-bottom, 0px)); width: clamp(150px, 40vmin, 290px); z-index: 2;
+  transform: translateX(calc(-50% + var(--bx, -80vw))); transition: transform var(--walk, 2.5s) cubic-bezier(.25, .75, .3, 1), opacity .55s ease; pointer-events: none; }
+#la-boy svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, .45)); }
+#la-boy.fade { opacity: 0; }
+#la-boy.gone { display: none; }
+#la-boy.walk svg { animation: la-bob .26s ease-in-out infinite alternate; }
+#la-boy.walk #la-legL { animation: la-legA .52s ease-in-out infinite alternate; }
+#la-boy.walk #la-legR { animation: la-legA .52s ease-in-out infinite alternate-reverse; }
+#la-boy.walk #la-armL { animation: la-armA .52s ease-in-out infinite alternate-reverse; }
+#la-boy.walk #la-armw { animation: la-armB .52s ease-in-out infinite alternate; }
+#la-legL { transform-origin: 59px 128px; } #la-legR { transform-origin: 81px 128px; } #la-armL { transform-origin: 50px 86px; }
+#la-arm { transform-origin: 92px 86px; transition: transform .38s cubic-bezier(.3, .6, .3, 1); }
+#la-armw { transform-origin: 92px 86px; }
+#la-bucket { transform-origin: 96px 128px; transition: transform .3s cubic-bezier(.3, .6, .3, 1); }
+#la-boy.windup #la-arm { transform: rotate(-118deg); }
+#la-boy.windup #la-bucket { transform: rotate(-35deg); }
+#la-boy.throw #la-arm { transform: rotate(42deg); transition-duration: .17s; transition-timing-function: cubic-bezier(.1, .9, .25, 1); }
+#la-boy.throw #la-bucket { transform: rotate(150deg); transition-duration: .2s; }
+#la-boy.windup svg, #la-boy.throw svg { animation: none; }
+@keyframes la-bob { to { transform: translateY(-7px); } }
+@keyframes la-legA { from { transform: rotate(-28deg); } to { transform: rotate(28deg); } }
+@keyframes la-armA { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
+@keyframes la-armB { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+
+/* ---------- paint layer ---------- */
+#la-paint { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
+
+/* ---------- glass login card ---------- */
+#la-card { position: relative; z-index: 3; width: min(92vw, 410px); padding: 30px 26px 24px; color: #f4f7ff; text-align: center;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .06)); backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgba(255, 224, 140, .38); border-radius: 28px; box-shadow: 0 30px 80px rgba(0, 0, 0, .55), 0 0 60px rgba(217, 174, 74, .18), inset 0 1px 0 rgba(255, 255, 255, .35);
+  clip-path: circle(0% at 50% 50%); transform: scale(.86); visibility: hidden; transition: clip-path .95s cubic-bezier(.2, .8, .2, 1), transform .95s cubic-bezier(.2, .9, .25, 1); }
+#la-card.open { clip-path: circle(150% at 50% 50%); transform: scale(1); visibility: visible; }
+#la-card.shake { animation: la-shk .45s; }
+@keyframes la-shk { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+#la-card:before { content: ""; position: absolute; left: 22px; right: 22px; top: -1px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--gold2), var(--gold), transparent); }
+#la-card .la-crest { width: 62px; height: 62px; margin: 0 auto 10px; border-radius: 18px; overflow: hidden; box-shadow: 0 0 26px rgba(255, 200, 80, .55); border: 1px solid rgba(255, 224, 140, .5); }
+#la-card .la-crest img { width: 100%; height: 100%; display: block; object-fit: cover; }
+#la-card h2 { margin: 6px 0 2px; font-size: clamp(24px, 6.4vw, 31px); font-weight: 700; letter-spacing: .2px; background: linear-gradient(90deg, #fff, var(--gold2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#la-card .la-sub { margin: 0 0 18px; font-size: 13px; color: rgba(225, 233, 255, .78); font-weight: 400; }
+#la-card label { display: block; text-align: left; font-size: 12px; font-weight: 500; color: rgba(225, 233, 255, .85); margin: 12px 4px 5px; }
+#la-card input { width: 100%; padding: 13px 15px; font: 500 16px 'Poppins', system-ui, sans-serif; color: #fff; background: rgba(8, 18, 45, .38); border: 1px solid rgba(255, 255, 255, .24); border-radius: 15px; transition: border-color .2s, box-shadow .2s, background .2s; }
+#la-card input::placeholder { color: rgba(220, 228, 250, .5); font-weight: 400; }
+#la-card input:focus { outline: none; border-color: var(--gold2); box-shadow: 0 0 0 3px rgba(255, 217, 120, .28); background: rgba(8, 18, 45, .5); }
+#la-card .la-pw { position: relative; }
+#la-card .la-pw input { padding-right: 46px; }
+#la-card .la-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; display: grid; place-items: center; background: none; border: 0; color: rgba(225, 233, 255, .8); font-size: 18px; cursor: pointer; border-radius: 12px; }
+#la-card .la-eye:hover { color: var(--gold2); }
+#la-err { min-height: 20px; margin: 10px 2px 0; font-size: 13px; font-weight: 500; color: #ffb4bf; }
+#la-btn { width: 100%; margin-top: 8px; padding: 14px; font: 600 16px 'Poppins', system-ui, sans-serif; letter-spacing: .3px; color: #fff; cursor: pointer; border: 1px solid rgba(255, 224, 140, .55); border-radius: 16px;
+  background: linear-gradient(135deg, var(--navy), var(--navy2) 52%, var(--gold)); box-shadow: 0 12px 30px rgba(18, 40, 76, .6), 0 0 22px rgba(217, 174, 74, .25); transition: transform .15s, box-shadow .2s, filter .2s; }
+#la-btn:hover { filter: brightness(1.1); box-shadow: 0 14px 36px rgba(18, 40, 76, .7), 0 0 30px rgba(255, 217, 120, .45); }
+#la-btn:active { transform: scale(.98); }
+#la-btn:disabled { opacity: .7; cursor: default; }
+#la-skip { position: absolute; top: max(14px, env(safe-area-inset-top, 0px)); right: 16px; z-index: 6; background: rgba(8, 18, 45, .4); color: rgba(235, 240, 255, .85); border: 1px solid rgba(255, 255, 255, .2); border-radius: 99px; padding: 7px 14px; font: 500 12px 'Poppins', system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(8px); }
+#la.done #la-skip { display: none; }
+
+@media (max-width: 480px) { #la-card { padding: 26px 20px 20px; border-radius: 24px; } }
+@media (max-height: 560px) { #la-card { padding: 18px 20px 16px; } #la-card .la-crest { display: none; } #la-card .la-sub { margin-bottom: 8px; } }
+@media (prefers-reduced-motion: reduce) { #la-boy, #la-card { transition: none !important; } #la-boy.walk svg, #la-boy.walk * { animation: none !important; } }
