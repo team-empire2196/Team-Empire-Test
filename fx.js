@@ -109,6 +109,9 @@
   const OK = 'e0ef1b7754d2fcaa1bf2d9171290a84947f2943d78934fbe06973d4a653f5c95';
   const AGENT_PW = '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4';
   const isAdmin = async (u, p) => (await sha(u + ':' + p)) === OK, isAgentPw = async p => (await sha(p)) === AGENT_PW;
+  // Individual agent passwords (stored only as SHA-256 of "genexid:password"). An agent listed here signs in with their own password instead of the common one.
+  const AGENT_OWN = { 'genex.facho': '7f405ceedb593e7dba9b58597c1dd46a2ec1f7a8803a18abb0aedc813dc1c402' };
+  const agentPwOk = async (u, p) => AGENT_OWN[u] ? (await sha(u + ':' + p)) === AGENT_OWN[u] : isAgentPw(p);
   function login(check, onOk) {
     bg('space'); const L = $('#login'); L.hidden = false;
     $('#lgf').onsubmit = async e => { e.preventDefault(); const u = $('#lgu').value.trim().toLowerCase(), p = $('#lgp').value; let role = null; $('#lge').textContent = ''; try { role = await check(u, p) } catch (_) { }
@@ -131,5 +134,5 @@
     requestAnimationFrame(frame); const end = () => { if (fin) return; fin = true; run = false; clearInterval(qt); w.classList.add('out'); setTimeout(() => { w.hidden = true; done() }, 500) };
     $('#wgo').onclick = end; $('#wsk').onclick = end; setTimeout(end, 8200);
   }
-  window.FX = { bg, go, audit: auditScene, login, welcome, QUOTES, isAdmin, isAgentPw };
+  window.FX = { bg, go, audit: auditScene, login, welcome, QUOTES, isAdmin, isAgentPw, agentPwOk };
 })();

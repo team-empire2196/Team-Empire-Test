@@ -340,7 +340,7 @@ const dataP=load(true);dataP.catch(e=>{$('#shell').hidden=false;$('#app').innerH
 const wStats=()=>{const k=Object.values(S.kpi),avg=k.reduce((t,x)=>t+(x.final||0),0)/k.length;return[[S.agents.length,'Agents'],[mlab(S.kpiMonth).split(' ')[0],'KPI month'],[avg.toFixed(2),'Team avg score'],[k.filter(x=>x.eligibility=='Qualified').length,'Qualified']]};
 const agentStats=a=>{const k=S.kpi[a.eid]||{},m=k.metrics||{};return[[k.final!=null?k.final.toFixed(2):'—','Final score'],[k.category||'—','Grade'],[m.adherence&&m.adherence.value!=null?P(m.adherence.value):'—','Attendance'],[a.tl?a.tl.split(' ').slice(-1)[0]:'—','Team leader']]};
 const setRole=r=>{if(r=='admin')ROLE={type:'admin'};else{const eid=String(r).slice(2);if(!ag(eid)){sessionStorage.removeItem('te-auth');location.reload();return}ROLE={type:'agent',eid};st.a=eid;st.v='me'}document.body.classList.toggle('agent',ROLE.type=='agent')};
-const check=async(u,p)=>{await dataP;if(await FX.isAdmin(u,p))return'admin';if(await FX.isAgentPw(p)){const a=S.agents.find(x=>x.vdi&&x.vdi.toLowerCase()==u);if(a)return'a:'+a.eid}return null};
+const check=async(u,p)=>{await dataP;if(await FX.isAdmin(u,p))return'admin';if(await FX.agentPwOk(u,p)){const a=S.agents.find(x=>x.vdi&&x.vdi.toLowerCase()==u);if(a)return'a:'+a.eid}return null};
 const enter=()=>{$('#shell').hidden=false;render()};
 $('#lo').onclick=()=>{sessionStorage.removeItem('te-auth');location.hash='';location.reload()};
 addEventListener('hashchange',()=>{if(!S||$('#shell').hidden)return;const q=new URLSearchParams(location.hash.slice(1)),v=q.get('v')||'ov',aa=q.get('a')||'',mm=q.get('m')||st.m;if(v!==st.v||aa!==(st.a||'')||mm!==st.m){st.v=v;st.a=aa||st.a;st.m=S.months.includes(mm)?mm:st.m;FX.go(()=>render(),AUD.includes(v))}});

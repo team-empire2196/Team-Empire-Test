@@ -132,7 +132,7 @@
     });
     att.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).forEach(([ds, e, o]) => bundle(ds.slice(0, 7), e).att.push(o));
     // DKB
-    const dr = await wb.read(dkn, 12), dc = colMap(dr[0]), dk = []; let dkMax = "";
+    const dr = await wb.read(dkn, 12), dc = colMap(dr[0]), dk = []; let dkMax = ""; if (dc["TL"] == null) dc["TL"] = dc["Team Leader"] ?? dc["TL Name"] ?? dc["Team Lead"];
     dr.slice(1).forEach(r => { const e = eid(g(r, dc["ID"])), p = parts(g(r, dc["Date"])); if (!EIDS.has(e) || !p) return; const ds = dstr(p); if (ds > dkMax) dkMax = ds; dk.push([ds, e, { date: ds, status: String(g(r, dc["Status"])), lob: txt(g(r, dc["LOB"])), tl: txt(g(r, dc["TL"])), role: txt(g(r, dc["Role"])), category: txt(g(r, dc["Category"])) }]); });
     dk.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).forEach(([ds, e, o]) => bundle(ds.slice(0, 7), e).dkb.push(o));
     // CFS / AHT day-wise
@@ -160,7 +160,7 @@
     const geo = t => t.replace(/"?lat"?\s*:\s*-?[\d.]+\s*,\s*"?long"?\s*:\s*-?[\d.]+/g, "location removed");
     const stamp = v => { const p = parts(v); return p ? dstr(p) + " " + tstr(p) : null; }, secf = v => (typeof v === "number" ? Math.round(v * 86400 * 100) / 100 : 0);
     const escI = {}, escSummary = {}, punch = {}, salary = {}, salaryKpi = {};
-    if (names.includes("Escalation Accuracy Raw")) { log("Escalation accuracy…"); const er = await wb.read("Escalation Accuracy Raw", 20), ex = colMap(er[0]);
+    if (names.includes("Escalation Accuracy Raw")) { log("Escalation accuracy…"); const er = await wb.read("Escalation Accuracy Raw", 30), ex = colMap(er[0]); if (ex["MSISDN"] == null) { const ti = er[0].map((h, i) => (txt(h) === "TicketId" ? i : -1)).filter(i => i >= 0); if (ti.length > 1) ex["MSISDN"] = ti[1]; } { const ms = ["TicketId", "MSISDN", "Category", "SubCategory", "TicketCreatedDate", "TicketCreatedBy", "EscalationAccuracy", "FrontLineComments"].filter(c => ex[c] == null); if (ms.length) throw Error("Escalation Accuracy Raw is missing column(s): " + ms.join(", ")); }
       er.slice(1).forEach(r => { const e = vmap[txt(g(r, ex["TicketCreatedBy"])).toLowerCase()], p = parts(g(r, ex["TicketCreatedDate"])); if (!e || !p) return; const m = dstr(p).slice(0, 7), c = (escSummary[m] || (escSummary[m] = {}))[e] || (escSummary[m][e] = { valid: 0, invalid: 0 }), acc = txt(g(r, ex["EscalationAccuracy"]));
         if (acc === "Valid") c.valid++; else if (acc === "Invalid") { c.invalid++; (escI[e] || (escI[e] = [])).push({ ticket: txt(g(r, ex["TicketId"])), msisdn: mask(g(r, ex["MSISDN"])), category: txt(g(r, ex["Category"])), sub: txt(g(r, ex["SubCategory"])), created: dstr(p) + " " + tstr(p), by: txt(g(r, ex["TicketCreatedBy"])), accuracy: acc, comment: clean(geo(txt(g(r, ex["FrontLineComments"]))), 1500) }); } }); }
     if (names.includes("Punch Data")) { log("Punch data…"); const pr = await wb.read("Punch Data", 25), px = colMap(pr[0]);
