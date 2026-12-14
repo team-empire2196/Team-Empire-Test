@@ -1,0 +1,3 @@
+Put the signed Android file here and name it exactly:  team-empire.apk
+(Build it with PWABuilder - see docs/APK_GUIDE_BN.md). The Download APK button serves this file.
+If you use another name or a GitHub Releases link, change apkUrl in config.json.

@@ -1,41 +1,23 @@
 {
- "name": "Team Empire Performance",
- "short_name": "Team Empire",
- "description": "Agent performance, punch and salary dashboard",
- "start_url": "./",
- "scope": "./",
- "display": "standalone",
- "orientation": "portrait",
- "background_color": "#04060f",
- "theme_color": "#12284c",
- "icons": [
-  {
-   "src": "icon-192.png",
-   "sizes": "192x192",
-   "type": "image/png",
-   "purpose": "any maskable"
-  },
-  {
-   "src": "icon-512.png",
-   "sizes": "512x512",
-   "type": "image/png",
-   "purpose": "any maskable"
-  }
- ],
- "id": "./",
- "lang": "en",
- "categories": [
-  "business",
-  "productivity"
- ],
- "shortcuts": [
-  {
-   "name": "My Performance",
-   "url": "./#v=me"
-  },
-  {
-   "name": "Salary",
-   "url": "./#v=salary"
-  }
- ]
+  "name": "Team Empire Performance Portal",
+  "short_name": "Team Empire",
+  "description": "Agent performance, salary, callbacks and requirements for Team Empire.",
+  "id": "./",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1B1033",
+  "theme_color": "#1B1033",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "My Performance", "short_name": "Performance", "url": "./#/perf", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Salary Data", "short_name": "Salary", "url": "./#/sal", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Callback Input", "short_name": "Callback", "url": "./#/cb", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Requirement", "short_name": "Requirement", "url": "./#/req", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]}
+  ]
 }

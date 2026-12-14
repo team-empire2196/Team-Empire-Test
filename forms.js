@@ -1,247 +1,148 @@
-/* Team Empire forms: "Pending Callback Input" (agents type, admin reads and deletes when done)
-   and "Agent Observation" (agents write an observation on their own failed items, admin reads).
-   Shared storage = Google Apps Script web app (backend/Code.gs). Without it the data stays on this device only. */
-(() => {
-  const CFG = { backendUrl: '' }; fetch('config.json?ts=' + Date.now()).then(r => r.ok ? r.json() : {}).then(j => { Object.assign(CFG, j || {}); try { if (typeof st !== 'undefined' && S && (st.v == 'cb' || st.v == 'obs' || st.v == 'ar' || st.v == 'rq')) render() } catch (_) { } }).catch(() => { });
-  const $ = s => document.querySelector(s), LS = { cb: 'te-local-cb', ob: 'te-local-ob', ro: 'te-local-ro', adj: 'te-local-adj' }, be = () => (localStorage.getItem('te-be') || CFG.backendUrl || '').trim(), ak = () => sessionStorage.getItem('te-ak') || '';
-  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7), rd = k => { try { return JSON.parse(localStorage.getItem(LS[k]) || '[]') } catch (_) { return [] } }, wr = (k, v) => localStorage.setItem(LS[k], JSON.stringify(v));
-  async function call(body) {
-    let r; try { r = await fetch(be(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), cache: 'no-store', credentials: 'omit' }) } catch (_) { throw Error('Cannot reach shared storage. Open the web-app link in a private window: it must show {"ok":true…}. If it asks you to sign in, redeploy the script with “Who has access: Anyone” and use the link that ends with /exec.') } let j;
-    try { j = await r.json() } catch (_) { throw Error('Shared storage did not answer. Check the web app URL and that it is deployed for “Anyone”.') } if (!j.ok) throw Error(/Unknown kind/.test(j.error || '') ? 'The shared storage script is an older version. Paste the new Code.gs and deploy a new version (see README).' : (j.error || 'Server error')); return j;
-  }
-  const Store = {
-    remote: () => !!be(),
-    async add(kind, rec) { rec.id = rec.id || uid(); rec.createdAt = new Date().toISOString(); if (be()) return call({ a: 'add', kind, rec }); const L = rd(kind), i = kind == 'ob' ? L.findIndex(x => x.agentEid == rec.agentEid && x.itemKey == rec.itemKey) : kind == 'ro' ? L.findIndex(x => x.agentEid == rec.agentEid && x.forDate == rec.forDate) : -1; if (i >= 0) { rec.id = L[i].id; L[i] = rec } else L.push(rec); wr(kind, L); return { ok: true, id: rec.id } },
-    async list(kind, o = {}) { if (be()) return (await call({ a: 'list', kind, agent: o.agent || '', key: ak() })).rows; let L = rd(kind); if (o.agent) L = L.filter(x => x.agentEid == o.agent); return L },
-    async del(kind, id) { if (be()) return call({ a: 'del', kind, id, key: ak() }); wr(kind, rd(kind).filter(x => x.id != id)); return { ok: true } }
-  };
-  const toast = (t, bad) => { let e = $('#toast'); if (!e) { e = document.createElement('div'); e.id = 'toast'; document.body.appendChild(e) } e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', bad ? 9000 : 3200) };
-  const fdt = iso => { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleString('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) };
-  const li = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) };
-  const isAgent = () => ROLE.type == 'agent';
-  const status = () => Store.remote() ? '<div class="note" style="border-color:#10b981">✔ Connected to shared storage.</div>' : `<div class="note">${isAgent() ? 'Shared storage is not connected yet: what you submit stays on this device and your supervisor will not see it until the admin connects it.' : 'Shared storage is not connected: submissions from agents’ phones will not reach you. Open “Shared storage setup” below.'}</div>`;
-  const setup = () => isAgent() ? '' : `<details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Shared storage setup (admin)</summary><div class="mut" style="font-size:13px;margin:8px 0">Paste the Google Apps Script web app URL (see README, “Shared storage”). To connect every device, also put it in <b>config.json</b> on GitHub. Admin key = the ADMIN_KEY you set in the script; it is kept only for this browser session.</div>
-    <label class="fl">Web app URL<input id="beurl" type="text" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(localStorage.getItem('te-be') || '')}"></label><label class="fl">Admin key<input id="akin" type="password" autocomplete="off" placeholder="ADMIN_KEY" value="${esc(ak())}"></label>
-    <div class="umb"><button class="btn pri" data-act="besave">Save</button><button class="btn" data-act="betest">Test connection</button><button class="btn" data-act="beclear">Disconnect</button></div></details>`;
-  const keyForm = () => `<div class="card"><h3>Admin key needed</h3><div class="mut" style="font-size:13px">Type the ADMIN_KEY you set in the Apps Script (kept only for this browser session).</div><label class="fl"><input id="akin2" type="password" autocomplete="off" placeholder="ADMIN_KEY"></label><div class="umb"><button class="btn pri" data-act="aksave2">Unlock</button></div></div>`;
-  const chips = (arr, cur, attr) => `<div class="chips">${arr.map(([k, l]) => `<button class="chip2${k == cur ? ' on' : ''}" ${attr}="${k}">${l}</button>`).join('')}</div>`;
+/* Phase 4: Callback, Observation, Requirement, Requests + shared storage client (Google Apps Script or this-device fallback) */
+(function(){
+"use strict";
+const T=()=>window.TEP, $=(s,r)=>(r||document).querySelector(s), $$=(s,r)=>[...(r||document).querySelectorAll(s)];
+const SHIFTS=["07:00-16:00","08:00-17:00","09:00-17:00","12:00-21:00","14:00-23:00","15:00-23:00","16:00-23:00","17:00-23:00","18:00-00:00","Night (21:00-07:00)","DayOff"];
+const SUPS=["Md Ariful Islam Niloy","Mohammad Imam Hossain","Nusrat Jahan Tamanna","Sattazit Gosh","Shajjadul Rhythm","Fahad Hridoy","Sanjida Islam Tinny","Antar Das"];
+const ADJ=["Only Login Adjustment","Only Logout Adjustment","Only Lag Adjustment","Login Adherence + Lag Adjustment","Logout Adjustment + Lag Adjustment"];
+const OPTS=["CE Observation","Empathy Fail Call Observation","Invalid Complaint Observation","DKB Absent Observation"];
+const LOGIN_T=new Set([ADJ[0],ADJ[3]]),LOGOUT_T=new Set([ADJ[1],ADJ[4]]);
+const pad=n=>String(n).padStart(2,"0"),ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const dayStr=n=>ymd(addD(new Date(),n)),dtLocal=d=>`${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const esc=s=>T().esc(s),nice=d=>{try{return new Date(d+"T00:00:00").toLocaleDateString("en-GB",{weekday:"short",day:"2-digit",month:"short"})}catch(e){return d}};
 
-  // ================= Pending Callback Input =================
-  const CBT = [['24h', '24 Hours Callback'], ['sup', 'Supervisor Callback']];
-  function cbPage() {
-    st.cbt = st.cbt || '24h'; st.cbf = st.cbf || 'all'; const head = '<div class="view"><h2>📞 Pending Callback Input</h2>';
-    if (!isAgent()) return head + `<div class="mut">Callbacks entered by agents. When a callback is done, delete it.</div>${status()}<div id="cbbox"><div class="empty">Loading…</div></div>${setup()}</div>`;
-    const a = ag(ROLE.eid), t = st.cbt;
-    return head + `<div class="mut">Choose the callback type, fill the details and press Submit. Your supervisor will see it.</div>${status()}${chips(CBT, t, 'data-cbt')}
-    <div class="card fm"><label class="fl">Customer number *<input id="cbnum" type="tel" inputmode="tel" autocomplete="off" placeholder="01XXXXXXXXX"></label><label class="fl">Customer name<input id="cbname" type="text" autocomplete="off"></label>
-    <label class="fl">Issue / reason *<textarea id="cbiss" rows="3" maxlength="500" placeholder="What does the customer need?"></textarea></label>
-    <label class="fl">Callback due<input id="cbdue" type="datetime-local" value="${t == '24h' ? li(Date.now() + 864e5) : ''}"></label>
-    <label class="fl" id="cbsupw" style="${t == 'sup' ? '' : 'display:none'}">Supervisor name<input id="cbsup" type="text" autocomplete="off"></label>
-    <label class="fl">Notes<textarea id="cbnote" rows="2" maxlength="500"></textarea></label><div class="mut" style="font-size:12px">Agent: ${esc(a ? a.name : '')} · EID ${ROLE.eid}</div>
-    <button class="lgb" style="margin-top:12px" data-act="cbsubmit">Submit callback</button></div></div>`;
-  }
-  async function cbSubmit() {
-    const num = $('#cbnum').value.replace(/[^\d+]/g, ''), iss = $('#cbiss').value.trim(), t = st.cbt || '24h', a = ag(ROLE.eid);
-    if (num.replace(/\D/g, '').length < 8) return toast('Enter a valid customer number', true); if (iss.length < 3) return toast('Write the issue / reason', true); if (t == 'sup' && !$('#cbsup').value.trim()) return toast('Write the supervisor name', true);
-    const b = $('[data-act=cbsubmit]'); b.disabled = true;
-    try { await Store.add('cb', { type: t, agentEid: ROLE.eid, agentName: a ? a.name : '', tl: a ? a.tl : '', number: num, name: $('#cbname').value.trim(), issue: iss, due: $('#cbdue').value, supervisor: t == 'sup' ? $('#cbsup').value.trim() : '', notes: $('#cbnote').value.trim() }); toast('✔ Callback submitted'); ['#cbnum', '#cbname', '#cbiss', '#cbnote', '#cbsup'].forEach(s => { const e = $(s); if (e) e.value = '' }); if (t == '24h') $('#cbdue').value = li(Date.now() + 864e5) }
-    catch (e) { toast('✖ ' + e.message, true) } finally { b.disabled = false }
-  }
-  let cbRows = [];
-  async function loadCb() {
-    const box = $('#cbbox'); if (!box) return; if (Store.remote() && !ak()) { box.innerHTML = keyForm(); return }
-    try { cbRows = await Store.list('cb'); drawCb() } catch (e) { box.innerHTML = `<div class="note">✖ ${esc(e.message)}</div>` }
-  }
-  function drawCb() {
-    const box = $('#cbbox'); if (!box) return; const n24 = cbRows.filter(x => x.type == '24h').length, ns = cbRows.filter(x => x.type == 'sup').length, now = Date.now();
-    let L = cbRows.filter(x => (st.cbf == 'all' || x.type == st.cbf) && (!st.cba || x.agentEid == st.cba)).sort((x, y) => (x.due || '9').localeCompare(y.due || '9'));
-    box.innerHTML = chips([['all', `All (${cbRows.length})`], ['24h', `24 Hours Callback (${n24})`], ['sup', `Supervisor Callback (${ns})`]], st.cbf, 'data-cbf') +
-      `<div class="bar2"><select id="cbag"><option value="">All agents</option>${S.agents.slice().sort((x, y) => x.name.localeCompare(y.name)).map(a => `<option value="${a.eid}"${a.eid == st.cba ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select><button class="btn" data-act="cbref">↻ Refresh</button><b>${L.length} pending</b></div>` +
-      (L.length ? L.map(x => { const late = x.due && new Date(x.due) < now; return `<div class="cbc t${x.type}"><div class="cbh"><span class="sk" style="background:${x.type == '24h' ? '#f59e0b' : '#7c3aed'};margin:0">${x.type == '24h' ? '24 Hours' : 'Supervisor'}</span>${late ? '<span class="st r">Overdue</span>' : ''}<span class="mut" style="margin-left:auto;font-size:12px">${fdt(x.createdAt)}</span></div>
-        <div class="cbn"><a href="tel:${esc(x.number)}">${esc(x.number)}</a>${x.name ? ' · ' + esc(x.name) : ''}</div><div>${esc(x.issue)}</div>
-        <div class="mut" style="font-size:12px;margin-top:4px">Due: <b>${x.due ? fdt(x.due) : '—'}</b>${x.supervisor ? ' · Supervisor: <b>' + esc(x.supervisor) + '</b>' : ''}<br>By ${esc(x.agentName)} (EID ${esc(x.agentEid)})${x.notes ? '<br>Notes: ' + esc(x.notes) : ''}</div>
-        <button class="btn" style="margin-top:8px;color:#047857;border-color:#a7f3d0" data-act="cbdel" data-id="${esc(x.id)}">✔ Done · Delete</button></div>` }).join('') : '<div class="empty">No pending callbacks 🎉</div>');
-  }
+/* ---------- storage client ---------- */
+const NET="Could not reach the Google Script (Failed to fetch). Check: 1) deployment access is 'Anyone'; 2) the link ends with /exec; 3) you are online.";
+const Store={url:"",ready:null,
+  init(){ if(this.ready)return this.ready; this.ready=(async()=>{let u="";try{u=localStorage.getItem("tep_backend")||""}catch(e){} if(!u){try{const r=await fetch("config.json?v="+Date.now());if(r.ok)u=(await r.json()).backendUrl||""}catch(e){}} this.url=u})();return this.ready},
+  cloud(){return !!this.url},
+  async raw(p){ let res; try{res=await fetch(this.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(p)})}catch(e){throw new Error(NET)}
+    const txt=await res.text(); let j; try{j=JSON.parse(txt)}catch(e){throw new Error("The link answered with a web page, not data. Set the deployment access to 'Anyone' and use the /exec link.")}
+    if(j&&j.error==="Unknown kind")throw new Error("The Google Script is an OLD version (Unknown kind). Open Apps Script > Deploy > Manage deployments > Edit > New version > Deploy.");
+    return j},
+  async call(p,admin){ await this.init(); if(!this.cloud())return Local.call(p,admin);
+    if(admin){let key=sessionStorage.getItem("tep_adminkey")||await askKey();if(!key)throw new Error("Admin key needed");
+      for(let t=0;t<2;t++){const j=await this.raw(Object.assign({},p,{adminKey:key}));if(j.ok)return j;if(/Admin key required/.test(j.error||"")){sessionStorage.removeItem("tep_adminkey");key=await askKey("That key was not accepted. Try again (the ADMIN_KEY from Script properties).");if(!key)throw new Error("Admin key needed");continue}throw new Error(j.error||"Server refused")}
+      throw new Error("Wrong admin key")}
+    const j=await this.raw(p);if(!j.ok)throw new Error(j.error||"Server refused");return j}};
+function askKey(msg){return new Promise(res=>{const mo=document.createElement("div");mo.className="modal";mo.innerHTML=`<div class="sheet"><h2 style="margin-top:0">Admin key</h2><div class="mut" style="font-size:13px;margin-bottom:8px">${esc(msg||"Enter the ADMIN_KEY you set in the Google Script (kept only for this browser session).")}</div><input id="ak" type="password" autocomplete="off"><div style="display:flex;gap:8px;margin-top:10px"><button class="chip on" id="ok" style="flex:1">OK</button><button class="chip" id="no" style="flex:1">Cancel</button></div></div>`;document.body.appendChild(mo);const f=v=>{mo.remove();res(v)};$("#ok",mo).onclick=()=>{const v=$("#ak",mo).value.trim();if(v)sessionStorage.setItem("tep_adminkey",v);f(v||null)};$("#no",mo).onclick=()=>f(null);$("#ak",mo).focus();$("#ak",mo).onkeydown=e=>{if(e.key==="Enter")$("#ok",mo).click()}})}
+/* this-device fallback: same behaviour as Code.gs, data stays in this browser */
+const Local={rd(k){try{return JSON.parse(localStorage.getItem("tep_local_"+k)||"[]")}catch(e){return[]}},wr(k,v){localStorage.setItem("tep_local_"+k,JSON.stringify(v))},
+  call(p,admin){const k=p.kind;if(p.action==="ping")return{ok:true,local:true};const rows=this.rd(k);
+    if(p.action==="add"){const r=Object.assign({},p.row,{ts:new Date().toISOString()});const key=k==="ro"?["eid","forDate"]:k==="ob"?["eid","month","option","itemKey"]:null;
+      const i=key?rows.findIndex(x=>key.every(f=>x[f]===r[f])):-1;if(i>=0){r.id=rows[i].id;rows[i]=r;this.wr(k,rows);return{ok:true,id:r.id,updated:true}}r.id="L"+Date.now()+Math.random().toString(36).slice(2,7);rows.push(r);this.wr(k,rows);return{ok:true,id:r.id,updated:false}}
+    if(p.action==="list"){if(admin||T().ses().role==="admin")return{ok:true,rows:p.eid?rows.filter(r=>r.eid===p.eid):rows};if(k==="cb")return{ok:false,error:"Admin only"};return{ok:true,rows:rows.filter(r=>r.eid===String(p.eid))}}
+    if(p.action==="del"){if(T().ses().role!=="admin")return{ok:false,error:"Admin only"};this.wr(k,rows.filter(r=>r.id!==p.id));return{ok:true}}return{ok:false,error:"Unknown action"}}};
+const banner=()=>Store.cloud()?`<div class="note" style="border-color:var(--ok)">✔ Shared storage connected (Google Sheet).</div>`:`<div class="note">⚠ Not connected to the shared Google Sheet: forms are saved <b>on this device only</b>.${T().ses().role==="admin"?" Connect it in <a href=\"#/req\" style=\"color:var(--acc)\">Requests → Setup</a>.":" Tell your admin."}</div>`;
+const ses=()=>T().ses(),me=()=>{const s=ses();return s.role==="agent"?T().A(s.eid):null};
+const fld=(label,inner,id,req)=>`<div class="fld" data-f="${id||""}"><label>${label}${req?' <b class="rq">*</b>':""}</label>${inner}</div>`;
+const opts=(arr,sel,ph)=>(ph?`<option value="">${ph}</option>`:"")+arr.map(x=>`<option ${x===sel?"selected":""}>${esc(x)}</option>`).join("");
+const chips=(arr,cur,attr)=>`<div class="chips">${arr.map(([v,l])=>`<button type="button" class="chip ${cur===v?"on":""}" ${attr}="${esc(v)}">${esc(l)}</button>`).join("")}</div>`;
+const err=(e)=>`<div class="note" style="border-color:var(--bad)">⚠ ${esc(e.message||e)}</div>`;
+const hhmm=h=>{const m=/^(\d+):(\d+)/.exec(h||"");return m?pad(+m[1])+":"+m[2]:""};
+const shiftFmt=s=>{const m=/^(\d{2})(\d{2})-(\d{2})(\d{2})$/.exec(s||"");return m?`${m[1]}:${m[2]}-${m[3]}:${m[4]}`:(s&&s!=="Dayoff"?s:"")};
+const mins=(a,b)=>{const x=/^(\d+):(\d+)/.exec(a||""),y=/^(\d+):(\d+)/.exec(b||"");if(!x||!y)return"";let d=(+y[1]*60+ +y[2])-(+x[1]*60+ +x[2]);if(d<0)d+=1440;return String(d)};
+const mark=(root,bad)=>{$$(".fld",root).forEach(f=>f.classList.toggle("bad",bad.includes(f.dataset.f)));const f=$(".fld.bad",root);if(f)f.scrollIntoView({block:"center",behavior:"smooth"})};
 
-  // ================= Agent Observation =================
-  const OBO = [['ce', 'CE Observation'], ['emp', 'Empathy Fail Call Observation'], ['inv', 'Invalid Complaint Observation'], ['dkb', 'DKB Absent Observation']];
-  const cut = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, n) + ' …' : t };
-  function obItems(eid, m, opt) {
-    const b = B(m, eid);
-    if (opt == 'ce') return b.q.filter(x => x.ce).map(x => ({ key: 'ce:' + x.callId + ':' + x.callTime, title: x.callDate + ' ' + x.callTime + ' · Call ' + (x.phone || '—'), lines: [['Call ID', x.callId], ['Topic', x.topic || x.ceTopic], ['CE reason', cut(x.ceReason || x.remarks, 300)], ['Auditor', x.auditor]] }));
-    if (opt == 'emp') return b.q.filter(x => x.empFail > 0).map(x => ({ key: 'emp:' + x.callId + ':' + x.callTime, title: x.callDate + ' ' + x.callTime + ' · Call ' + (x.phone || '—'), lines: [['Call ID', x.callId], ['Empathy parameters failed', x.empFail], ['Details', cut(x.fails.filter(f => /^1\./.test(f.param)).map(f => f.param + (f.detail ? ': ' + f.detail : '')).join('; ') || x.nceReason, 300)], ['Auditor', x.auditor]] }));
-    if (opt == 'inv') return ((S.esc || {})[eid] || []).filter(x => x.created.slice(0, 7) == m).map(x => ({ key: 'inv:' + x.ticket, title: x.created + ' · Ticket ' + x.ticket, lines: [['Category', x.category + ' / ' + x.sub], ['MSISDN', x.msisdn], ['Front line comment', cut(x.comment, 300)]] }));
-    return b.dkb.filter(x => x.status == 'Absent').map(x => ({ key: 'dkb:' + x.date, title: dlab(x.date) + ' · Absent', lines: [['LOB', x.lob], ['TL', x.tl]] }));
-  }
-  const lines = it => it.lines.filter(l => l[1] !== '' && l[1] != null).map(l => `<div class="mut" style="font-size:13px"><b>${l[0]}:</b> ${esc(l[1])}</div>`).join('');
-  const sum = it => it.lines.filter(l => l[1] !== '' && l[1] != null).map(l => l[0] + ': ' + l[1]).join(' | ').slice(0, 900);
-  function obPage() {
-    st.obo = st.obo || 'ce'; const head = '<div class="view"><h2>📝 Agent Observation</h2>';
-    return head + `<div class="mut">${isAgent() ? 'Your failed or invalid items for the selected month. Write your observation on each one and press Submit.' : 'Observations submitted by agents. Pick an option; choose an agent to see all their items.'}</div>${status()}${chips(OBO, st.obo, 'data-obo')}<div id="obbox"><div class="empty">Loading…</div></div>${setup()}</div>`;
-  }
-  let obSubs = [];
-  async function loadOb() {
-    const box = $('#obbox'); if (!box) return;
-    if (!isAgent() && Store.remote() && !ak()) { box.innerHTML = keyForm(); return }
-    try { obSubs = await Store.list('ob', isAgent() ? { agent: ROLE.eid } : {}); isAgent() ? drawObAgent() : drawObAdmin() } catch (e) { box.innerHTML = `<div class="note">✖ ${esc(e.message)}</div>` }
-  }
-  const mine = (eid, key) => obSubs.find(s => s.agentEid == eid && s.itemKey == key);
-  function drawObAgent() {
-    const box = $('#obbox'), items = obItems(ROLE.eid, st.m, st.obo), done = items.filter(i => mine(ROLE.eid, i.key)).length;
-    box.innerHTML = items.length ? `<div class="mut" style="margin:6px 2px" id="obprog">${done} of ${items.length} observed · ${mlab(st.m)}</div><div class="bar" style="margin-bottom:10px"><i id="obbar" style="width:${done / items.length * 100}%"></i></div>` +
-      items.map(it => { const s = mine(ROLE.eid, it.key); return `<div class="obc" data-k="${esc(it.key)}"><div class="cbh"><b>${esc(it.title)}</b><span class="st ${s ? 'g' : 'y'}" style="margin-left:auto">${s ? 'Submitted ✓' : 'Pending'}</span></div>${lines(it)}
-        <textarea rows="3" maxlength="800" placeholder="Write your observation…" data-ta="${esc(it.key)}">${s ? esc(s.text) : ''}</textarea><button class="btn pri" data-act="obsave" data-key="${esc(it.key)}">${s ? 'Update' : 'Submit'}</button></div>` }).join('')
-      : `<div class="empty">Nothing to observe here for ${mlab(st.m)} 🎉</div>`;
-  }
-  async function obSave(key) {
-    const it = obItems(ROLE.eid, st.m, st.obo).find(i => i.key == key), card = [...document.querySelectorAll('.obc')].find(c => c.dataset.k == key), ta = card && card.querySelector('textarea'), a = ag(ROLE.eid); if (!it || !ta) return;
-    const txt = ta.value.trim(); if (txt.length < 3) return toast('Write your observation first', true); const b = card.querySelector('[data-act=obsave]'); b.disabled = true;
-    try { await Store.add('ob', { option: st.obo, agentEid: ROLE.eid, agentName: a ? a.name : '', tl: a ? a.tl : '', month: st.m, itemKey: key, itemTitle: it.title, itemSummary: sum(it), text: txt });
-      const i = obSubs.findIndex(s => s.agentEid == ROLE.eid && s.itemKey == key), rec = { agentEid: ROLE.eid, itemKey: key, text: txt }; i >= 0 ? obSubs[i] = rec : obSubs.push(rec);
-      card.querySelector('.st').className = 'st g'; card.querySelector('.st').textContent = 'Submitted ✓'; b.textContent = 'Update'; const items = obItems(ROLE.eid, st.m, st.obo), done = items.filter(x => mine(ROLE.eid, x.key)).length; $('#obprog').textContent = done + ' of ' + items.length + ' observed · ' + mlab(st.m); $('#obbar').style.width = done / items.length * 100 + '%'; toast('✔ Observation submitted') }
-    catch (e) { toast('✖ ' + e.message, true) } finally { b.disabled = false }
-  }
-  function drawObAdmin() {
-    const box = $('#obbox'), A = S.agents.slice().sort((x, y) => x.name.localeCompare(y.name)), opt = st.obo, subs = obSubs.filter(s => s.option == opt && s.month == st.m);
-    let h = `<div class="bar2"><select id="obag"><option value="">All agents</option>${A.map(a => `<option value="${a.eid}"${a.eid == st.oba ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select><button class="btn" data-act="obref">↻ Refresh</button><b>${subs.length} submitted · ${mlab(st.m)}</b></div>`;
-    if (st.oba) { const a = ag(st.oba), items = obItems(st.oba, st.m, opt); h += `<h3 style="margin:8px 2px">${esc(a.name)}: ${items.length} item(s)</h3>` + (items.length ? items.map(it => { const s = mine(st.oba, it.key); return `<div class="obc"><div class="cbh"><b>${esc(it.title)}</b><span class="st ${s ? 'g' : 'r'}" style="margin-left:auto">${s ? 'Observed' : 'Not submitted'}</span></div>${lines(it)}${s ? `<div class="obt">${esc(s.text)}</div><div class="mut" style="font-size:12px">${fdt(s.createdAt)}</div>` : ''}</div>` }).join('') : '<div class="empty">No items for this agent 🎉</div>'); }
-    else {
-      h += `<div class="card"><h3>Coverage</h3>` + tbl([['Agent', r => esc(r.a.name)], ['Items', r => r.n], ['Observed', r => r.o], ['Pending', r => r.n - r.o > 0 ? `<span class="st r">${r.n - r.o}</span>` : '<span class="st g">0</span>']], A.map(a => ({ a, n: obItems(a.eid, st.m, opt).length, o: subs.filter(s => s.agentEid == a.eid).length })).filter(r => r.n || r.o), r => r.n - r.o > 0 ? 'warn' : '') + '</div>';
-      h += `<h3 style="margin:14px 2px 6px">Submitted observations</h3>` + (subs.length ? subs.sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || '')).map(s => `<div class="obc"><div class="cbh"><b>${esc(s.agentName)}</b><span class="mut" style="margin-left:auto;font-size:12px">${fdt(s.createdAt)}</span></div><div style="font-weight:600">${esc(s.itemTitle)}</div><div class="mut" style="font-size:13px">${esc(s.itemSummary)}</div><div class="obt">${esc(s.text)}</div></div>`).join('') : '<div class="empty">No observations submitted yet.</div>');
-    }
-    box.innerHTML = h;
-  }
+/* ---------- Callback ---------- */
+const CB={type:"24h",flt:"all",agent:""};
+async function pgCallback(box){ const s=ses();
+  if(s.role==="agent"){const a=me();
+    box.innerHTML=`<h1>Pending Callback Input</h1>${banner()}${chips([["24h","24 Hours Callback"],["supervisor","Supervisor Callback"]],CB.type,"data-ct")}
+    <div class="card">${fld("Customer number","<input id="+"c-num"+' inputmode="tel" placeholder="01XXXXXXXXX">',"num",1)}${fld("Customer name",'<input id="c-name">',"name")}${fld("Issue",'<textarea id="c-issue" rows="3"></textarea>',"issue",1)}
+    ${fld("Due date & time",`<input id="c-due" type="datetime-local" value="${dtLocal(addD(new Date(),1))}">`,"due",1)}${CB.type==="supervisor"?fld("Supervisor name",`<select id="c-sup">${opts(SUPS,"","Choose…")}</select>`,"sup",1):""}${fld("Notes",'<textarea id="c-notes" rows="2"></textarea>',"notes")}
+    <button class="ib gold" id="c-go" style="width:100%;margin-top:10px;min-height:46px">Save callback</button></div>`;
+    $$("[data-ct]",box).forEach(b=>b.onclick=()=>{CB.type=b.dataset.ct;pgCallback(box)});
+    $("#c-go",box).onclick=async()=>{const v=id=>($("#"+id,box)||{value:""}).value.trim(),bad=[];if(!/^[0-9+\-\s]{6,20}$/.test(v("c-num")))bad.push("num");if(!v("c-issue"))bad.push("issue");if(!v("c-due"))bad.push("due");if(CB.type==="supervisor"&&!v("c-sup"))bad.push("sup");mark(box,bad);if(bad.length){T().toast("Please fill the highlighted fields");return}
+      try{await Store.call({action:"add",kind:"cb",row:{eid:a.eid,agentName:a.name,ctype:CB.type,customerNumber:v("c-num"),customerName:v("c-name"),issue:v("c-issue"),due:v("c-due"),supervisor:CB.type==="supervisor"?v("c-sup"):"",notes:v("c-notes")}});T().toast("Callback saved");pgCallback(box)}catch(e){box.insertAdjacentHTML("afterbegin",err(e))}};
+    return}
+  box.innerHTML=`<h1>Pending Callbacks</h1>${banner()}<div class="note">Loading…</div>`;
+  let rows;try{rows=(await Store.call({action:"list",kind:"cb"},true)).rows}catch(e){box.innerHTML=`<h1>Pending Callbacks</h1>${banner()}${err(e)}<button class="chip" id="rt">Try again</button>`;$("#rt",box).onclick=()=>pgCallback(box);return}
+  const agents=[...new Set(rows.map(r=>r.agentName))].sort();const now=Date.now();
+  let list=rows.filter(r=>CB.flt==="all"||r.ctype===CB.flt).filter(r=>!CB.agent||r.agentName===CB.agent).sort((x,y)=>Date.parse(x.due)-Date.parse(y.due));
+  box.innerHTML=`<h1>Pending Callbacks</h1>${banner()}${chips([["all","All"],["24h","24 Hours"],["supervisor","Supervisor"]],CB.flt,"data-cf")}<select id="c-ag" style="margin:6px 0"><option value="">All agents</option>${opts(agents,CB.agent)}</select>
+  <div class="mut" style="margin:4px 0">${list.length} pending</div><div class="list">${list.map(r=>{const od=Date.parse(r.due)<now;return `<div class="card" ${od?'style="border-color:var(--bad)"':""}><div class="kv"><b>${esc(r.customerName||"Customer")}</b><a href="tel:${esc(r.customerNumber.replace(/[^\d+]/g,""))}" style="color:var(--acc);font-weight:700">📞 ${esc(r.customerNumber)}</a></div><div>${esc(r.issue)}</div><div class="mut" style="font-size:12px;margin-top:4px">${r.ctype==="supervisor"?"Supervisor: "+esc(r.supervisor)+" · ":""}Agent: ${esc(r.agentName)} · Due ${esc(r.due.replace("T"," "))} ${od?'<span class="tag" style="color:var(--bad)">OVERDUE</span>':""}</div>${r.notes?`<div class="mut" style="font-size:12px">${esc(r.notes)}</div>`:""}<button class="chip" data-del="${esc(r.id)}" style="margin-top:8px">✔ Done – Delete</button></div>`}).join("")||'<div class="note">No pending callbacks.</div>'}</div>`;
+  $$("[data-cf]",box).forEach(b=>b.onclick=()=>{CB.flt=b.dataset.cf;pgCallback(box)});$("#c-ag",box).onchange=e=>{CB.agent=e.target.value;pgCallback(box)};
+  $$("[data-del]",box).forEach(b=>b.onclick=async()=>{try{await Store.call({action:"del",kind:"cb",id:b.dataset.del},true);T().toast("Deleted");pgCallback(box)}catch(e){box.insertAdjacentHTML("afterbegin",err(e))}})}
 
+/* ---------- Observation ---------- */
+const OB={opt:OPTS[0],drill:""};
+function items(a,opt){const q=a.quality,month=T().month();
+  if(opt===OPTS[0])return q.calls.filter(c=>c.ce).flatMap(c=>c.ceItems.map((i,n)=>({key:`ce|${c.callId}|${n}`,label:`${nice(c.callDate)} · call ${c.callNo} · ${i.topic}`,detail:i.reason})));
+  if(opt===OPTS[1])return q.calls.filter(c=>c.empFail>0).map(c=>({key:`emp|${c.callId}`,label:`${nice(c.callDate)} · call ${c.callNo}`,detail:(c.empFailed.join("; ")||c.empFail+" failed parameter(s)")}));
+  if(opt===OPTS[2])return a.escalation.invalidTickets.map(t=>({key:`inv|${t.ticket}`,label:`Ticket ${t.ticket} · ${t.category}`,detail:t.comment}));
+  return a.dkb.absentDates.map(d=>({key:`dkb|${d}`,label:`Absent on ${nice(d)}`,detail:""}))}
+async function pgObs(box){const s=ses(),month=T().month();
+  const head=`<h1>Agent Observation</h1>${banner()}${chips(OPTS.map(o=>[o,o.replace(" Observation","")]),OB.opt,"data-oo")}`;
+  const wire=()=>$$("[data-oo]",box).forEach(b=>b.onclick=()=>{OB.opt=b.dataset.oo;OB.drill="";pgObs(box)});
+  box.innerHTML=head+'<div class="note">Loading…</div>';wire();
+  if(s.role==="agent"){const a=me();let mine=[];try{mine=(await Store.call({action:"list",kind:"ob",eid:a.eid})).rows}catch(e){box.innerHTML=head+err(e);wire();return}
+    const its=items(a,OB.opt),by=Object.fromEntries(mine.filter(r=>r.month===month&&r.option===OB.opt).map(r=>[r.itemKey,r.observation]));
+    box.innerHTML=head+`<div class="mut" style="margin:4px 0">${esc(a.name)} · ${esc(T().M().label)} · ${its.length} item(s)</div>`+(its.length?`<div class="list">${its.map((i,n)=>`<div class="card" data-k="${esc(i.key)}"><b>${esc(i.label)}</b>${i.detail?`<div class="mut" style="font-size:12px;margin:4px 0">${esc(i.detail)}</div>`:""}<textarea rows="2" data-t="${n}" placeholder="Write your observation…">${esc(by[i.key]||"")}</textarea>${by[i.key]?'<div class="mut" style="font-size:11px">✔ submitted – edit and resubmit to update</div>':""}</div>`).join("")}</div><button class="ib gold" id="o-go" style="width:100%;margin-top:10px;min-height:46px">Submit</button>`:`<div class="note">Nothing to observe here for ${esc(T().M().label)} 🎉</div>`);wire();
+    const go=$("#o-go",box);if(go)go.onclick=async()=>{let n=0;try{for(const [k,i] of its.entries()){const v=$(`[data-t="${k}"]`,box).value.trim();if(!v||v===by[i.key])continue;await Store.call({action:"add",kind:"ob",row:{eid:a.eid,agentName:a.name,month,option:OB.opt,itemKey:i.key,itemLabel:i.label,observation:v}});n++}T().toast(n?`${n} observation(s) saved`:"Nothing new to submit");pgObs(box)}catch(e){box.insertAdjacentHTML("afterbegin",err(e))}};
+    return}
+  let rows;try{rows=(await Store.call({action:"list",kind:"ob"},true)).rows}catch(e){box.innerHTML=head+err(e)+'<button class="chip" id="rt">Try again</button>';wire();$("#rt",box).onclick=()=>pgObs(box);return}
+  rows=rows.filter(r=>r.month===month&&r.option===OB.opt);const AGS=T().AG();
+  if(OB.drill){const a=T().A(OB.drill),its=items(a,OB.opt),by=Object.fromEntries(rows.filter(r=>r.eid===a.eid).map(r=>[r.itemKey,r]));
+    box.innerHTML=head+`<button class="back" id="bk">‹ All agents</button><h2>${esc(a.name)}</h2>`+T().tbl(["Item","Detail","Observation"],its.map(i=>[i.label,i.detail,by[i.key]?by[i.key].observation:T().H('<span class="tag" style="color:var(--warn)">pending</span>')]),"No items for this agent.");wire();$("#bk",box).onclick=()=>{OB.drill="";pgObs(box)};return}
+  const cov=AGS.map(a=>{const its=items(a,OB.opt),keys=new Set(rows.filter(r=>r.eid===a.eid).map(r=>r.itemKey)),done=its.filter(i=>keys.has(i.key)).length;return{a,total:its.length,done,pend:its.length-done}}).filter(x=>x.total>0);
+  box.innerHTML=head+`<h2>Coverage · ${esc(OB.opt)}</h2>`+T().tbl(["Agent","Items","Observed","Pending"],cov.map(x=>[T().H(`<a href="#" data-dr="${x.a.eid}">${esc(x.a.name)}</a>`),x.total,x.done,T().H(`<b style="color:${x.pend?"var(--warn)":"var(--ok)"}">${x.pend}</b>`)]),"No agent has items for this observation type this month.")+`<div class="mut" style="margin-top:6px">Total ${cov.reduce((s,x)=>s+x.total,0)} · observed ${cov.reduce((s,x)=>s+x.done,0)} · pending ${cov.reduce((s,x)=>s+x.pend,0)}</div>`;wire();
+  $$("[data-dr]",box).forEach(l=>l.onclick=e=>{e.preventDefault();OB.drill=l.dataset.dr;pgObs(box)})}
 
-  // ================= Next-day roster requirement (shown after an agent logs in) =================
-  const SHIFTS = ['07:00-16:00', '08:00-17:00', '09:00-17:00', '12:00-21:00', '14:00-23:00', '15:00-23:00', '16:00-23:00', '17:00-23:00', '18:00-00:00', 'Night (21:00-07:00)'];
-  const ADJ = ['Only Login Adjustment', 'Only Logout Adjustment', 'Only Lag Adjustment', 'Login Adherence + Lag Adjustment', 'Logout Adjustment + Lag Adjustment'];
-  const SUPS = ['Md Ariful Islam Niloy', 'Mohammad Imam Hossain', 'Nusrat Jahan Tamanna', 'Sattazit Gosh', 'Shajjadul Rhythm', 'Fahad Hridoy', 'Sanjida Islam Tinny'];
-  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), dayOff = n => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d) };
-  const nice = d => new Date(d + 'T00:00').toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-  let roState = null;
-  async function roLoad() { const date = dayOff(1); let rows = []; try { rows = await Store.list('ro', { agent: ROLE.eid }) } catch (_) { return roState = { date, shift: null, err: true } } const m = rows.find(r => r.forDate == date); return roState = { date, shift: m ? m.shift : null } }
-  const ROPT = SHIFTS.concat(['DayOff']);
-  function roBody() {
-    return `<h3 style="margin:6px 2px 2px">🗓️ আগামীকালের রোস্টার রিকোয়ারমেন্ট</h3><div class="mut">তোমার আগামীকাল রোস্টার রিকোয়ারমেন্ট সাবমিট করো<br>Next day roster requirement for <b>${nice(dayOff(1))}</b></div>${status()}<div id="roCur"></div>
-    <div class="card fm"><label class="fl">Shift / শিফট<select id="roSel"><option value="">— Select shift —</option>${ROPT.map(s => `<option>${s}</option>`).join('')}</select></label>
-    <button class="lgb" style="margin-top:14px" data-act="rosubmit">Submit</button></div><h3 style="margin:16px 2px 6px">My recent roster requirements</h3><div id="roMine"><div class="empty">Loading…</div></div>`;
-  }
-  async function roInit() {
-    await roLoad(); const s = roState || {}, sel = $('#roSel'), cur = $('#roCur'); if (!sel) return; if (s.shift) sel.value = s.shift;
-    cur.innerHTML = s.err ? '<div class="note">Could not check your earlier submission. You can still submit.</div>' : s.shift ? `<div class="card" style="border-left:5px solid #10b981">✔ Submitted for ${nice(s.date)}: <b>${esc(s.shift)}</b>. You can change it below.</div>` : `<div class="card" style="border-left:5px solid #f59e0b">⚠ তোমার আগামীকালের রোস্টার রিকোয়ারমেন্ট এখনো সাবমিট করা হয়নি</div>`;
-    const box = $('#roMine'); try { const L = (await Store.list('ro', { agent: ROLE.eid })).sort((x, y) => y.forDate.localeCompare(x.forDate)).slice(0, 7); box.innerHTML = L.length ? L.map(x => `<div class="obc"><div class="cbh"><b>${nice(x.forDate)}</b><span class="sk" style="background:#2563eb;margin-left:auto">${esc(x.shift)}</span></div><div class="mut" style="font-size:12px">Submitted ${fdt(x.createdAt)}</div></div>`).join('') : '<div class="empty">No submissions yet.</div>' } catch (e) { box.innerHTML = `<div class="note">✖ ${esc(e.message)}</div>` }
-  }
-  async function roSubmit() {
-    const v = $('#roSel').value; if (!v) return toast('Select a shift', true); const a = ag(ROLE.eid), b = $('[data-act=rosubmit]'); b.disabled = true;
-    try { await Store.add('ro', { forDate: dayOff(1), agentEid: ROLE.eid, agentName: a ? a.name : '', tl: a ? a.tl : '', shift: v }); roState = { date: dayOff(1), shift: v }; toast('✔ Roster requirement submitted'); roInit() }
-    catch (e) { toast('✖ ' + e.message, true) } finally { b.disabled = false }
-  }
-  async function roBanner() {
-    const box = $('#rosterBn'); if (!box || !isAgent()) return; if (!roState) await roLoad(); const s = roState || {};
-    box.innerHTML = s.shift ? `<div class="card" style="margin-top:12px;border-left:5px solid #10b981">🗓️ Tomorrow’s roster requirement (${nice(s.date)}): <b>${esc(s.shift)}</b> ✓ <button class="lnk" data-act="roopen" style="margin-left:8px">Change</button></div>`
-      : `<div class="card" style="margin-top:12px;border-left:5px solid #f59e0b">⚠ তোমার আগামীকালের রোস্টার রিকোয়ারমেন্ট এখনো সাবমিট করা হয়নি <button class="btn pri" data-act="roopen" style="margin-left:8px">Submit now</button></div>`;
-  }
+/* ---------- Requirement (agent) ---------- */
+const RQ={tile:""};
+async function pgReq(box){const a=me();
+  box.innerHTML=`<h1>Requirement</h1>${banner()}<div class="cols"><button class="card tap ${RQ.tile==="roster"?"sel":""}" id="t1"><div class="vl">📅</div><b>Next Day Roster Requirement</b></button><button class="card tap ${RQ.tile==="adj"?"sel":""}" id="t2"><div class="vl">⏱</div><b>Lag &amp; Adherence Adjustment</b></button></div><div id="rf" style="margin-top:12px"></div>`;
+  $("#t1",box).onclick=()=>{RQ.tile="roster";pgReq(box)};$("#t2",box).onclick=()=>{RQ.tile="adj";pgReq(box)};
+  const rf=$("#rf",box);if(RQ.tile==="roster")await formRoster(rf,a);if(RQ.tile==="adj")await formAdj(rf,a)}
+async function formRoster(rf,a){const fd=dayStr(1);let mine=[];try{mine=(await Store.call({action:"list",kind:"ro",eid:a.eid})).rows}catch(e){rf.innerHTML=err(e);return}
+  const cur=mine.find(r=>r.forDate===fd);
+  rf.innerHTML=`<div class="card"><h2 style="margin-top:0;color:var(--tx)">আগামীকালের রোস্টার রিকোয়ারমেন্ট</h2><div class="mut" style="margin-bottom:6px">তোমার আগামীকাল রোস্টার রিকোয়ারমেন্ট সাবমিট করো</div><div class="mut" style="font-size:12px;margin-bottom:6px">${nice(fd)}${cur?" · ✔ already submitted – you can change it":""}</div>${fld("Shift",`<select id="r-shift">${opts(SHIFTS,cur&&cur.shift,"Choose shift…")}</select>`,"shift",1)}<button class="ib gold" id="r-go" style="width:100%;margin-top:10px;min-height:46px">${cur?"Update":"Submit"}</button></div><h2>Recent</h2>${T().tbl(["For date","Shift"],mine.sort((x,y)=>y.forDate.localeCompare(x.forDate)).slice(0,7).map(r=>[nice(r.forDate),r.shift]),"No submissions yet.")}`;
+  $("#r-go",rf).onclick=async()=>{const v=$("#r-shift",rf).value;mark(rf,v?[]:["shift"]);if(!v){T().toast("Choose a shift");return}try{await Store.call({action:"add",kind:"ro",row:{eid:a.eid,agentName:a.name,forDate:fd,shift:v}});T().toast("Roster requirement saved");formRoster(rf,a)}catch(e){rf.insertAdjacentHTML("afterbegin",err(e))}}}
+async function formAdj(rf,a){let mine=[];try{mine=(await Store.call({action:"list",kind:"adj",eid:a.eid})).rows}catch(e){rf.innerHTML=err(e);return}
+  const D=[["Today",0],["Today-1",-1],["Today-2",-2]];
+  rf.innerHTML=`<div class="card"><h2 style="margin-top:0;color:var(--tx)">Lag &amp; Adherence Adjustment</h2>
+  ${fld("Date",`<select id="a-date">${D.map(([l,n])=>`<option value="${dayStr(n)}">${l} (${nice(dayStr(n))})</option>`).join("")}</select>`,"date",1)}
+  ${fld("Employee ID",`<input id="a-eid" readonly value="${esc(a.eid)}">`)}${fld("Name",`<input id="a-name" readonly value="${esc(a.name)}">`)}
+  ${fld("Which shift you did",`<input id="a-shift" list="shl" placeholder="e.g. 08:00-16:00"><datalist id="shl">${SHIFTS.filter(x=>x!=="DayOff").map(x=>`<option>${x}</option>`).join("")}</datalist>`,"shift",1)}
+  ${fld("What kind of Adjustment you Needed",`<select id="a-type">${opts(ADJ,"","Choose…")}</select>`,"type",1)}
+  ${fld("Your Punch In Time",'<input id="a-pin" type="time">',"pin")}${fld("Your Login Time",'<input id="a-login" type="time">',"login")}${fld("Your Punch Out Time",'<input id="a-pout" type="time">',"pout")}${fld("Your Logout Time",'<input id="a-logout" type="time">',"logout")}
+  ${fld("কতটুকু এডজাস্টমেন্ট লাগবে / How much adjustment needed",'<input id="a-min" type="number" min="0" inputmode="numeric" placeholder="minutes">',"min",1)}
+  ${fld("কোন টাইম থেকে কোন টাইম পর্যন্ত এডজাস্টমেন্ট লাগবে / From which time to which time adjustment needed",'<div style="display:flex;gap:8px"><input id="a-from" type="time"><input id="a-to" type="time"></div>',"fromto",1)}
+  ${fld("Floor Supervisor Name",`<select id="a-sup">${opts(SUPS,"","Choose…")}</select>`,"sup",1)}
+  <button class="ib gold" id="a-go" style="width:100%;margin-top:10px;min-height:46px">Submit</button></div><h2>My recent submissions</h2><div id="a-hist"></div>`;
+  const g=id=>$("#"+id,rf);
+  const hist=rows=>{$("#a-hist",rf).innerHTML=T().tbl(["Date","Type","Minutes","From–To","Supervisor"],rows.sort((x,y)=>(y.ts||"").localeCompare(x.ts||"")).slice(0,8).map(r=>[nice(r.forDate),r.adjType,r.minutes,`${r.fromTime}–${r.toTime}`,r.supervisor]),"No submissions yet.")};hist(mine);
+  const stars=()=>{const t=g("a-type").value;[["pin",LOGIN_T],["login",LOGIN_T],["pout",LOGOUT_T],["logout",LOGOUT_T]].forEach(([f,set])=>{const el=$(`[data-f="${f}"] label`,rf);el.innerHTML=el.innerHTML.replace(/ <b class="rq">\*<\/b>/,"")+(set.has(t)?' <b class="rq">*</b>':"")})};
+  const prefill=()=>{const d=g("a-date").value,row=a.attendance.days.find(x=>x.date===d&&x.rosterCount>0);g("a-shift").value=row?shiftFmt(row.shift):"";g("a-login").value=row?hhmm(row.login):"";g("a-logout").value=row?hhmm(row.logout):"";g("a-pin").value="";g("a-pout").value=""};
+  const calc=()=>{const m=mins(g("a-from").value,g("a-to").value);if(m!=="")g("a-min").value=m};
+  g("a-date").onchange=prefill;g("a-type").onchange=stars;g("a-from").oninput=g("a-to").oninput=g("a-from").onchange=g("a-to").onchange=calc;prefill();stars();
+  g("a-go").onclick=async()=>{const t=g("a-type").value,v=id=>g(id).value.trim(),bad=[];if(!v("a-shift"))bad.push("shift");if(!t)bad.push("type");if(LOGIN_T.has(t)){if(!v("a-pin"))bad.push("pin");if(!v("a-login"))bad.push("login")}if(LOGOUT_T.has(t)){if(!v("a-pout"))bad.push("pout");if(!v("a-logout"))bad.push("logout")}if(!v("a-min")||+v("a-min")<=0)bad.push("min");if(!v("a-from")||!v("a-to"))bad.push("fromto");if(!v("a-sup"))bad.push("sup");mark(rf,bad);if(bad.length){T().toast("Please fill the highlighted fields");return}
+    try{await Store.call({action:"add",kind:"adj",row:{eid:a.eid,agentName:a.name,forDate:v("a-date"),shiftDone:v("a-shift"),adjType:t,punchIn:v("a-pin"),login:v("a-login"),punchOut:v("a-pout"),logout:v("a-logout"),minutes:v("a-min"),fromTime:v("a-from"),toTime:v("a-to"),supervisor:v("a-sup")}});T().toast("Adjustment submitted");formAdj(rf,a)}catch(e){rf.insertAdjacentHTML("afterbegin",err(e))}}}
 
-  // ================= Lag & Adherence Adjustment form =================
-  const hm = s => { const m = /(\d{1,2}):(\d{2})/.exec(s || ''); return m ? m[1].padStart(2, '0') + ':' + m[2] : '' }, shiftFmt = s => { const m = /^(\d{2})(\d{2})-(\d{2})(\d{2})$/.exec(s || ''); return m ? m[1] + ':' + m[2] + '-' + m[3] + ':' + m[4] : (s || '') };
-  const NEED = { 'Only Login Adjustment': ['adPin', 'adLog'], 'Only Logout Adjustment': ['adPout', 'adLogout'], 'Only Lag Adjustment': [], 'Login Adherence + Lag Adjustment': ['adPin', 'adLog'], 'Logout Adjustment + Lag Adjustment': ['adPout', 'adLogout'] };
-  const NEEDTXT = { adPin: 'Punch In', adLog: 'Login', adPout: 'Punch Out', adLogout: 'Logout' };
-  function adBody() {
-    const head = '<h3 style="margin:6px 2px 2px">⏱️ Lag & Adherence Adjustment</h3>';
-    const a = ag(ROLE.eid), opts = [0, -1, -2].map(n => `<option value="${dayOff(n)}">${n ? 'Today' + n : 'Today'} · ${nice(dayOff(n))}</option>`).join('');
-    return head + `<div class="mut">Fill this form when you need a lag or adherence adjustment. Times are filled from the system where available; correct anything that is wrong.</div>${status()}
-    <div class="card fm"><label class="fl">Date<select id="adDate">${opts}</select></label>
-    <label class="fl">Employee ID<input id="adEid" type="text" readonly value="${ROLE.eid}"></label><label class="fl">Name<input id="adName" type="text" readonly value="${esc(a ? a.name : '')}"></label>
-    <label class="fl">Which shift you did<input id="adShift" type="text" list="adShl" autocomplete="off" placeholder="e.g. 09:00-17:00"><datalist id="adShl">${SHIFTS.map(s => `<option value="${s}">`).join('')}<option value="Dayoff"></datalist></label>
-    <label class="fl">What kind of Adjustment you Needed<select id="adKind"><option value="">— Select —</option>${ADJ.map(k => `<option>${k}</option>`).join('')}</select></label><div id="adNeed" class="mut" style="font-size:12px;margin-top:4px"></div>
-    <div class="adg"><label class="fl">Your Punch In Time<input id="adPin" type="time"></label><label class="fl">Your Login Time<input id="adLog" type="time"></label><label class="fl">Your Punch Out Time<input id="adPout" type="time"></label><label class="fl">Your Logout Time<input id="adLogout" type="time"></label></div>
-    <label class="fl">কতটুকু এডজাস্টমেন্ট লাগবে / How much adjustment needed (minutes)<input id="adDur" type="number" min="1" inputmode="numeric" placeholder="e.g. 25"></label>
-    <div class="fl" style="margin-top:10px">কোন টাইম থেকে কোন টাইম পর্যন্ত এডজাস্টমেন্ট লাগবে / From which time to which time adjustment needed</div><div class="adg"><label class="fl">From time<input id="adFrom" type="time"></label><label class="fl">End time<input id="adTo" type="time"></label></div>
-    <label class="fl">Floor Supervisor Name<select id="adSup"><option value="">— Select —</option>${SUPS.map(s => `<option>${s}</option>`).join('')}</select></label>
-    <button class="lgb" style="margin-top:14px" data-act="adsubmit">Submit adjustment</button></div><h3 style="margin:16px 2px 6px">My recent submissions</h3><div id="adMine"><div class="empty">Loading…</div></div>`;
-  }
-  function adFill() {
-    const d = $('#adDate').value, m = d.slice(0, 7), r = B(m, ROLE.eid).att.find(x => x.date == d), p = ((S.punch || {})[ROLE.eid] || []).find(x => x.date == d), set = (id, v) => { const e = $('#' + id); if (e) e.value = v || '' };
-    set('adShift', r ? (r.dayOff ? 'Dayoff' : shiftFmt(r.shift)) : (p ? shiftFmt(p.shift) : '')); set('adLog', hm(r && r.login)); set('adLogout', hm(r && r.logout)); set('adPin', hm(p && p.first && p.first.slice(11))); set('adPout', hm(p && p.last && p.last.slice(11)));
-  }
-  function adNeed() { const k = $('#adKind').value, n = NEED[k] || []; $('#adNeed').textContent = k ? (n.length ? 'Required for this type: ' + n.map(x => NEEDTXT[x]).join(' + ') + ' time' : 'No punch/login times are required for this type.') : ''; ['adPin', 'adLog', 'adPout', 'adLogout'].forEach(i => $('#' + i).parentElement.classList.toggle('reqd', n.includes(i))) }
-  function adAuto() { const f = $('#adFrom').value, t = $('#adTo').value, d = $('#adDur'); if (!f || !t || (d.value && !d.dataset.auto)) return; const [a, b] = [f, t].map(x => { const [h, m] = x.split(':').map(Number); return h * 60 + m }); d.value = ((b - a) + 1440) % 1440 || ''; d.dataset.auto = '1' }
-  async function adSubmit() {
-    const g = id => $('#' + id).value.trim(), kind = g('adKind'), bad = [];
-    ['adShift', 'adKind', 'adDur', 'adFrom', 'adTo', 'adSup'].forEach(i => { if (!g(i)) bad.push(i) }); (NEED[kind] || []).forEach(i => { if (!g(i)) bad.push(i) });
-    document.querySelectorAll('.fm .bad').forEach(e => e.classList.remove('bad')); bad.forEach(i => $('#' + i).classList.add('bad'));
-    if (bad.length) { $('#' + bad[0]).scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast('Fill the highlighted fields', true) }
-    const a = ag(ROLE.eid), b = $('[data-act=adsubmit]'); b.disabled = true;
-    try { await Store.add('adj', { date: g('adDate'), agentEid: ROLE.eid, agentName: a ? a.name : '', tl: a ? a.tl : '', shift: g('adShift'), kind, punchIn: g('adPin'), login: g('adLog'), punchOut: g('adPout'), logout: g('adLogout'), duration: g('adDur'), fromTime: g('adFrom'), toTime: g('adTo'), supervisor: g('adSup') });
-      toast('✔ Adjustment submitted'); ['adKind', 'adDur', 'adFrom', 'adTo', 'adSup'].forEach(i => { $('#' + i).value = ''; delete $('#' + i).dataset.auto }); adNeed(); adMine() }
-    catch (e) { toast('✖ ' + e.message, true) } finally { b.disabled = false }
-  }
-  async function adMine() {
-    const box = $('#adMine'); if (!box) return; try { const L = (await Store.list('adj', { agent: ROLE.eid })).sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || '')).slice(0, 10);
-      box.innerHTML = L.length ? L.map(x => `<div class="obc"><div class="cbh"><b>${nice(x.date)}</b><span class="sk" style="background:#2563eb;margin-left:auto">${esc(x.kind)}</span></div><div class="mut" style="font-size:13px">${esc(x.fromTime)} → ${esc(x.toTime)} · ${esc(x.duration)} min · ${esc(x.supervisor)}<br>Submitted ${fdt(x.createdAt)}</div></div>`).join('') : '<div class="empty">No submissions yet.</div>' } catch (e) { box.innerHTML = `<div class="note">✖ ${esc(e.message)}</div>` }
-  }
+/* ---------- Requests (admin) ---------- */
+const RS={tab:"ro",date:"",dflt:"all",sup:"",agent:""};
+async function pgRequests(box){ await Store.init(); if(!RS.date)RS.date=dayStr(1);
+  const head=`<h1>Requests</h1>${banner()}<details class="card" id="setup" ${Store.cloud()?"":"open"}><summary><b>Setup · shared storage</b></summary><div style="margin-top:8px">${fld("Google Script link (ends with /exec) – saved in this browser",`<input id="s-url" value="${esc(Store.url)}" placeholder="https://script.google.com/macros/s/…/exec">`)}<div style="display:flex;gap:8px;margin-top:8px"><button class="chip on" id="s-save">Save</button><button class="chip" id="s-test">Test connection</button><button class="chip" id="s-clear">Use this device only</button></div><div id="s-out" style="margin-top:8px"></div></div></details>${chips([["ro","Roster Requirements"],["adj","Adjustment Forms"]],RS.tab,"data-rt")}`;
+  box.innerHTML=head+'<div class="note">Loading…</div>';
+  const wire=()=>{$$("[data-rt]",box).forEach(b=>b.onclick=()=>{RS.tab=b.dataset.rt;pgRequests(box)});
+    $("#s-save",box).onclick=()=>{const u=$("#s-url",box).value.trim();if(u&&!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)&&!/^\/exec$|^https?:\/\/localhost/.test(u)){$("#s-out",box).innerHTML=err("The link should look like https://script.google.com/macros/s/…/exec");return}try{u?localStorage.setItem("tep_backend",u):localStorage.removeItem("tep_backend")}catch(e){}Store.ready=null;Store.init().then(()=>{T().toast("Saved");pgRequests(box)})};
+    $("#s-clear",box).onclick=()=>{try{localStorage.removeItem("tep_backend")}catch(e){}Store.ready=null;Store.url="";Store.ready=Promise.resolve();T().toast("Using this device only");pgRequests(box)};
+    $("#s-test",box).onclick=async()=>{const o=$("#s-out",box);o.innerHTML='<div class="note">Testing…</div>';await Store.init();if(!Store.cloud()){o.innerHTML='<div class="note">No link saved: running in this-device mode (that works, but data is not shared).</div>';return}
+      try{const p=await Store.raw({action:"ping"});if(!p.ok)throw new Error(p.error||"No answer");let msg=`✔ Connected. ${p.adminKeySet?"ADMIN_KEY is set.":"⚠ ADMIN_KEY is NOT set (Project Settings → Script properties) – admin pages will refuse."}`;
+        if(p.adminKeySet){try{await Store.call({action:"list",kind:"ro",eid:"00000"},true);msg+=" ✔ Admin key accepted."}catch(e){msg+=" ⚠ "+e.message}}o.innerHTML=`<div class="note" style="border-color:var(--ok)">${esc(msg)}</div>`}catch(e){o.innerHTML=err(e)}}};
+  let rows;try{rows=(await Store.call({action:"list",kind:RS.tab},true)).rows}catch(e){box.innerHTML=head+err(e)+'<button class="chip" id="rt">Try again</button>';wire();$("#rt",box).onclick=()=>pgRequests(box);return}
+  if(RS.tab==="ro"){const AGS=T().AG(),day=rows.filter(r=>r.forDate===RS.date),by={};day.forEach(r=>(by[r.shift]=by[r.shift]||[]).push(r.agentName));const done=new Set(day.map(r=>r.eid)),pend=AGS.filter(a=>!done.has(a.eid));
+    box.innerHTML=head+`<div style="margin:8px 0"><input id="r-d" type="date" value="${esc(RS.date)}"></div><h2>${esc(nice(RS.date))} · ${day.length} of ${AGS.length} submitted</h2>`+T().tbl(["Shift","Count","Agents"],SHIFTS.filter(s=>by[s]).map(s=>[s,by[s].length,by[s].sort().join(", ")]),"Nobody has submitted for this date yet.")+`<h2>Not submitted (${pend.length})</h2><div class="chips">${pend.map(a=>`<span class="tag">${esc(a.name)}</span>`).join("")||'<span class="mut">Everyone submitted ✔</span>'}</div>`;
+    wire();$("#r-d",box).onchange=e=>{RS.date=e.target.value;pgRequests(box)};return}
+  const ds={all:null,0:dayStr(0),1:dayStr(-1),2:dayStr(-2)},agents=[...new Set(rows.map(r=>r.agentName))].sort();let list=rows.filter(r=>RS.dflt==="all"||r.forDate===ds[RS.dflt]).filter(r=>!RS.sup||r.supervisor===RS.sup).filter(r=>!RS.agent||r.agentName===RS.agent).sort((x,y)=>(y.ts||"").localeCompare(x.ts||""));
+  box.innerHTML=head+chips([["all","All"],["0","Today"],["1","Today-1"],["2","Today-2"]],RS.dflt,"data-df")+`<div class="cols" style="margin:6px 0"><select id="f-sup"><option value="">All supervisors</option>${opts(SUPS,RS.sup)}</select><select id="f-ag"><option value="">All agents</option>${opts(agents,RS.agent)}</select></div><div class="mut">${list.length} form(s)</div>`+T().tbl(["Agent","Date","Shift","Type","Punch in/out","Login/Logout","Min","From–To","Supervisor"],list.map(r=>[r.agentName,nice(r.forDate),r.shiftDone,r.adjType,`${r.punchIn||"-"} / ${r.punchOut||"-"}`,`${r.login||"-"} / ${r.logout||"-"}`,r.minutes,`${r.fromTime}–${r.toTime}`,r.supervisor]),"No adjustment forms match.");
+  wire();$$("[data-df]",box).forEach(b=>b.onclick=()=>{RS.dflt=b.dataset.df;pgRequests(box)});$("#f-sup",box).onchange=e=>{RS.sup=e.target.value;pgRequests(box)};$("#f-ag",box).onchange=e=>{RS.agent=e.target.value;pgRequests(box)}}
 
-
-  // ================= One menu "Requirement": choose Roster requirement or Lag & Adherence Adjustment =================
-  function arBody() { return st.art == 'ad' ? adBody() : st.art == 'ro' ? roBody() : '' }
-  function arPage() {
-    const head = '<div class="view"><h2>🧾 Requirement</h2>';
-    if (!isAgent()) return head + '<div class="note">This menu is for agents. What they submit is in <b>Requests</b>.</div></div>';
-    const t = st.art || '';
-    return head + `<div class="mut">What do you need to submit? Choose an option.</div>${status()}<div class="tiles">
-      <button class="tile${t == 'ro' ? ' on' : ''}" data-art="ro"><i>🗓️</i><b>Next Day Roster Requirement</b><span>আগামীকালের রোস্টার রিকোয়ারমেন্ট</span></button>
-      <button class="tile${t == 'ad' ? ' on' : ''}" data-art="ad"><i>⏱️</i><b>Lag & Adherence Adjustment</b><span>লেগ ও অ্যাডহেরেন্স এডজাস্টমেন্ট</span></button></div><div id="arbody">${arBody()}</div></div>`;
-  }
-  function arInit() { if (st.art == 'ad') { adFill(); adMine() } else if (st.art == 'ro') roInit() }
-
-  // ================= Admin: Requests (roster requirements + adjustment forms) =================
-  const RQ = [['ro', 'Roster Requirements'], ['adj', 'Adjustment Forms']];
-  function rqPage() { st.rqt = st.rqt || 'ro'; return '<div class="view"><h2>📋 Requests</h2><div class="mut">Roster requirements and lag / adherence adjustment forms submitted by agents.</div>' + status() + chips(RQ, st.rqt, 'data-rqt') + '<div id="rqbox"><div class="empty">Loading…</div></div>' + setup() + '</div>' }
-  let rqRows = [];
-  async function loadRq() {
-    const box = $('#rqbox'); if (!box) return; if (Store.remote() && !ak()) { box.innerHTML = keyForm(); return }
-    try { rqRows = await Store.list(st.rqt); st.rqt == 'ro' ? drawRo() : drawAdj() } catch (e) { box.innerHTML = `<div class="note">✖ ${esc(e.message)}</div>` }
-  }
-  function drawRo() {
-    const box = $('#rqbox'), dates = [...new Set([dayOff(1), ...rqRows.map(r => r.forDate)])].sort().reverse(); if (!dates.includes(st.rqd)) st.rqd = dayOff(1);
-    const L = rqRows.filter(r => r.forDate == st.rqd), A = S.agents.slice().sort((x, y) => x.name.localeCompare(y.name)), by = {}; L.forEach(r => by[r.shift] = (by[r.shift] || 0) + 1); const miss = A.filter(a => !L.some(r => r.agentEid == a.eid));
-    box.innerHTML = `<div class="bar2"><b>For date</b><select id="rqd">${dates.map(d => `<option value="${d}"${d == st.rqd ? ' selected' : ''}>${nice(d)}${d == dayOff(1) ? ' (tomorrow)' : ''}</option>`).join('')}</select><button class="btn" data-act="rqref">↻ Refresh</button><b>${L.length} of ${A.length} submitted</b></div>
-      <div class="chips">${Object.entries(by).sort().map(([s, n]) => `<span class="chip2 on" style="cursor:default">${esc(s)} · ${n}</span>`).join('') || ''}</div>` +
-      `<div class="card">${tbl([['Agent', r => esc(r.agentName)], ['TL', r => esc(r.tl)], ['Shift required', r => '<b>' + esc(r.shift) + '</b>'], ['Submitted', r => fdt(r.createdAt)]], L.sort((x, y) => x.shift.localeCompare(y.shift)))}</div>` +
-      `<h3 style="margin:14px 2px 6px">Not submitted yet (${miss.length})</h3>` + (miss.length ? `<div class="card">${miss.map(a => `<span class="st r" style="margin:3px">${esc(a.name)}</span>`).join('')}</div>` : '<div class="empty">Everyone has submitted 🎉</div>');
-  }
-  function drawAdj() {
-    const box = $('#rqbox'), dopt = [['', 'All dates'], [dayOff(0), 'Today'], [dayOff(-1), 'Today-1'], [dayOff(-2), 'Today-2']], A = S.agents.slice().sort((x, y) => x.name.localeCompare(y.name));
-    const L = rqRows.filter(r => (!st.rqdt || r.date == st.rqdt) && (!st.rqsup || r.supervisor == st.rqsup) && (!st.rqag || r.agentEid == st.rqag)).sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || ''));
-    box.innerHTML = `<div class="bar2"><select id="rqdt">${dopt.map(([v, l]) => `<option value="${v}"${v == (st.rqdt || '') ? ' selected' : ''}>${l}</option>`).join('')}</select><select id="rqsup"><option value="">All supervisors</option>${SUPS.map(s => `<option${s == st.rqsup ? ' selected' : ''}>${s}</option>`).join('')}</select><select id="rqag"><option value="">All agents</option>${A.map(a => `<option value="${a.eid}"${a.eid == st.rqag ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select><button class="btn" data-act="rqref">↻ Refresh</button><b>${L.length} form(s)</b></div>` +
-      (L.length ? L.map(x => `<div class="obc"><div class="cbh"><b>${esc(x.agentName)}</b><span class="mut">EID ${esc(x.agentEid)}</span><span class="sk" style="background:#2563eb;margin-left:auto">${esc(x.kind)}</span></div>
-        <div><b>${nice(x.date)}</b> · Shift ${esc(x.shift)}</div><div class="adg mut" style="font-size:13px;margin:6px 0"><div>Punch In: <b>${esc(x.punchIn) || '—'}</b></div><div>Login: <b>${esc(x.login) || '—'}</b></div><div>Punch Out: <b>${esc(x.punchOut) || '—'}</b></div><div>Logout: <b>${esc(x.logout) || '—'}</b></div></div>
-        <div>Adjustment: <b>${esc(x.duration)} min</b> (${esc(x.fromTime)} → ${esc(x.toTime)})</div><div class="mut" style="font-size:12px;margin-top:4px">Floor supervisor: <b>${esc(x.supervisor)}</b> · Submitted ${fdt(x.createdAt)}</div></div>`).join('') : '<div class="empty">No adjustment forms for this filter.</div>');
-  }
-
-  // ================= wiring =================
-  function after() { const v = st.v; if (v == 'cb' && !isAgent()) loadCb(); if (v == 'obs') loadOb(); if (v == 'ar' && isAgent()) arInit(); if (v == 'rq' && !isAgent()) loadRq(); if (v == 'me' && isAgent()) roBanner() }
-  document.addEventListener('click', async e => {
-    const c = e.target.closest('[data-cbt],[data-cbf],[data-obo],[data-act]'); if (!c) return;
-    if (c.dataset.cbt) { st.cbt = c.dataset.cbt; document.querySelectorAll('[data-cbt]').forEach(x => x.classList.toggle('on', x == c)); $('#cbsupw').style.display = st.cbt == 'sup' ? '' : 'none'; const d = $('#cbdue'); if (d && !d.value && st.cbt == '24h') d.value = li(Date.now() + 864e5); return }
-    if (c.dataset.cbf) { st.cbf = c.dataset.cbf; return drawCb() } if (c.dataset.obo) { st.obo = c.dataset.obo; document.querySelectorAll('[data-obo]').forEach(x => x.classList.toggle('on', x == c)); return loadOb() }
-    const a = c.dataset.act;
-    if (a == 'cbsubmit') return cbSubmit(); if (a == 'obsave') return obSave(c.dataset.key); if (a == 'cbref') return loadCb(); if (a == 'obref') return loadOb();
-    if (a == 'cbdel') { if (!confirm('Mark this callback as done and delete it?')) return; try { await Store.del('cb', c.dataset.id); cbRows = cbRows.filter(x => x.id != c.dataset.id); drawCb(); toast('✔ Deleted') } catch (x) { toast('✖ ' + x.message, true) } return }
-    if (a == 'besave') { const u = $('#beurl').value.trim(), k = $('#akin').value; u ? localStorage.setItem('te-be', u) : localStorage.removeItem('te-be'); k ? sessionStorage.setItem('te-ak', k) : sessionStorage.removeItem('te-ak'); toast('Saved'); render(); return }
-    if (a == 'beclear') { localStorage.removeItem('te-be'); sessionStorage.removeItem('te-ak'); toast('Disconnected (using this device only)'); render(); return }
-    if (a == 'betest') { const u = ($('#beurl').value.trim() || be()), k = $('#akin').value || ak(); if (!u) return toast('Paste the web app URL first', true);
-      try { const j = await (await fetch(u)).json(); if (!j.ok) throw 0; if (!k) return toast('✔ Storage reached. Type the admin key and test again to check it.'); const jj = await (await fetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ a: 'list', kind: 'cb', key: k }) })).json(); toast(jj.ok ? '✔ Connected, and the admin key is correct' : '✔ Storage reached, but: ' + jj.error, !jj.ok) }
-      catch (_) { toast('✖ Could not reach it. The URL must end with /exec and “Who has access” must be Anyone.', true) } return }
-    if (a == 'aksave2') { const k = $('#akin2').value; if (!k) return; sessionStorage.setItem('te-ak', k); after(); return }
-  });
-  document.addEventListener('change', e => { if (e.target.id == 'cbag') { st.cba = e.target.value; drawCb() } if (e.target.id == 'obag') { st.oba = e.target.value; drawObAdmin() } });
-  document.addEventListener('click', async e => { const c = e.target.closest('[data-rqt],[data-act],[data-art]'); if (!c) return;
-    if (c.dataset.art) { st.art = c.dataset.art; document.querySelectorAll('[data-art]').forEach(x => x.classList.toggle('on', x == c)); $('#arbody').innerHTML = arBody(); arInit(); $('#arbody').scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
-    if (c.dataset.rqt) { st.rqt = c.dataset.rqt; document.querySelectorAll('[data-rqt]').forEach(x => x.classList.toggle('on', x == c)); return loadRq() }
-    const a = c.dataset.act; if (a == 'rosubmit') return roSubmit(); if (a == 'roopen') { st.art = 'ro'; return nav('ar') } if (a == 'adsubmit') return adSubmit(); if (a == 'rqref') return loadRq() });
-  document.addEventListener('change', e => { const i = e.target.id; if (i == 'adDate') adFill(); if (i == 'adKind') adNeed(); if (i == 'adFrom' || i == 'adTo') adAuto(); if (i == 'rqd') { st.rqd = e.target.value; drawRo() } if (i == 'rqdt') { st.rqdt = e.target.value; drawAdj() } if (i == 'rqsup') { st.rqsup = e.target.value; drawAdj() } if (i == 'rqag') { st.rqag = e.target.value; drawAdj() } });
-  document.addEventListener('input', e => { if (e.target.id == 'adDur') delete e.target.dataset.auto; if (e.target.classList.contains('bad')) e.target.classList.remove('bad') });
-  window.Forms = { cbPage, obPage, arPage, rqPage, after, Store };
+/* ---------- public API used by app.js ---------- */
+window.Forms={page(r){return `<div id="fm"><div class="note">Loading…</div></div>`},
+  async bind(r){const box=$("#fm");if(!box)return;await Store.init();const s=ses();try{
+    if(r==="cb")await pgCallback(box);else if(r==="ob")await pgObs(box);else if(r==="req")await(s.role==="admin"?pgRequests(box):pgReq(box))}catch(e){box.innerHTML=err(e)}},
+  async rosterBanner(){const box=$("#rbanner"),a=me();if(!box||!a)return;try{await Store.init();const rows=(await Store.call({action:"list",kind:"ro",eid:a.eid})).rows;if(!rows.some(r=>r.forDate===dayStr(1)))box.innerHTML=`<a href="#/req" class="note" style="display:block;text-decoration:none;color:inherit">📅 <b>Submit tomorrow's roster requirement</b> (${esc(nice(dayStr(1)))}) – tap here</a>`}catch(e){}},
+  Store,_t:{items,mins,shiftFmt}};
 })();
