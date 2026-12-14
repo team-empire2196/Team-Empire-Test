@@ -13,18 +13,84 @@ const esc=s=>T().esc(s),nice=d=>{try{return new Date(d+"T00:00:00").toLocaleDate
 
 /* ---------- storage client ---------- */
 const NET="Could not reach the Google Script (Failed to fetch). Check: 1) deployment access is 'Anyone'; 2) the link ends with /exec; 3) you are online.";
-const Store={url:"",ready:null,
-  init(){ if(this.ready)return this.ready; this.ready=(async()=>{let u="";try{u=localStorage.getItem("tep_backend")||""}catch(e){} if(!u){try{const r=await fetch("config.json?v="+Date.now());if(r.ok)u=(await r.json()).backendUrl||""}catch(e){}} this.url=u})();return this.ready},
+const OLD_SCRIPT_MSG="The Google Script deployment answered \"Unknown action\" – it is running an older Code.gs than this page expects. Open the Apps Script project, paste the latest backend/Code.gs from this repository, then Deploy → Manage deployments → Edit → Version: New version → Deploy. (Meanwhile this page can also talk to the old script format.)";
+const friendly=m=>/Unknown (action|kind)/i.test(String(m||""))?OLD_SCRIPT_MSG:String(m||"Server refused");
+const keyErr=m=>/admin key|key required|unauthori[sz]ed|invalid key|wrong key|bad key|access denied|^denied$/i.test(String(m||""))&&!/not set/i.test(String(m||""));
+/* old sheet column names -> the field names this page uses */
+const LEGACY_FIELDS={ro:{eid:"agentEid"},adj:{eid:"agentEid",forDate:"date",shiftDone:"shift",adjType:"kind",minutes:"duration"},ob:{eid:"agentEid",itemLabel:"itemTitle",observation:"text"},cb:{eid:"agentEid",ctype:"type",customerNumber:"number",customerName:"name"}};
+const STR_FIELDS={ro:["id","ts","eid","agentName","tl","forDate","shift"],adj:["id","ts","eid","agentName","tl","forDate","shiftDone","adjType","punchIn","login","punchOut","logout","minutes","fromTime","toTime","supervisor"],ob:["id","ts","eid","agentName","tl","month","option","itemKey","itemLabel","itemSummary","observation"],cb:["id","ts","eid","agentName","tl","ctype","customerNumber","customerName","issue","due","supervisor","notes"]};
+const isDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||"")),isEid=v=>/^\d{5,}$/.test(String(v||""));
+const shiftList=()=>SHIFTS.concat(["DayOff","Dayoff","Day Off"]);
+function normRow(kind,r){ if(!r||typeof r!=="object")return r; const o=Object.assign({},r);
+  o.id=o.id==null?"":String(o.id);
+  if(!o.eid&&r.agentEid!=null)o.eid=String(r.agentEid);
+  if(o.eid==null)o.eid="";
+  if(!o.ts)o.ts=r.createdAt||r.updatedAt||r.ts||"";
+  const m=LEGACY_FIELDS[kind]||{};for(const f in m){if((o[f]==null||o[f]==="")&&r[m[f]]!=null)o[f]=r[m[f]]}
+  (STR_FIELDS[kind]||[]).forEach(f=>{if(o[f]==null)o[f]=""});
+  if(kind==="ro"){
+    /* some script builds appended roster rows one column left
+       (sheet columns: forDate, agentEid, agentName, tl, shift) -> undoes that */
+    if(isEid(o.forDate)&&isDate(o.agentName)){ const eid=o.forDate;o.forDate=o.agentName;o.agentName=o.eid||"";o.eid=eid;if(!o.shift&&o.tl)o.shift=o.tl;o.tl="" }
+    else if(isDate(o.eid)&&isEid(o.agentName)&&!isDate(o.forDate)){ const d=o.eid,id=o.agentName,nm=o.forDate;o.eid=id;o.forDate=d;o.agentName=nm;if(o.shift&&!shiftList().includes(String(o.shift)))o.shift="" }
+  }
+  if(kind==="cb"&&o.ctype==="sup")o.ctype="supervisor";
+  (STR_FIELDS[kind]||[]).forEach(f=>{o[f]=o[f]==null?"":String(o[f])});
+  return o}
+function normRows(kind,rows){ const out=(rows||[]).map(r=>normRow(kind,r));
+  const key=kind==="ro"?r=>[r.eid,r.forDate].join("|"):kind==="ob"?r=>[r.eid,r.month,r.option,r.itemKey].join("|"):null;
+  if(!key)return out;
+  const groups={},order=[];
+  out.forEach(r=>{const k=key(r);if(!k||/^\|*$/.test(k)||k.indexOf("||")>=0){order.push({r});return}if(!groups[k]){groups[k]=[];order.push({k})}groups[k].push(r)});
+  return order.map(g=>{ if(!g.k)return g.r; const grp=groups[g.k];
+    let best=grp[0]; grp.forEach(r=>{if(String(r.ts||"")>String(best.ts||""))best=r});
+    const b=Object.assign({},best);
+    if(kind==="ro"){ if(!b.shift){const w=grp.find(r=>r.shift);if(w)b.shift=w.shift} if(!b.agentName){const w=grp.find(r=>r.agentName);if(w)b.agentName=w.agentName} }
+    return b })}
+const toLegacyRec=(kind,row)=>{ const r=Object.assign({},row,{id:row.id||("L"+Date.now().toString(36)+Math.random().toString(36).slice(2,7)),createdAt:row.createdAt||new Date().toISOString(),agentEid:row.eid||row.agentEid||"",agentName:row.agentName||"",tl:row.tl||""});
+  if(kind==="ro")Object.assign(r,{forDate:row.forDate,shift:row.shift});
+  else if(kind==="adj")Object.assign(r,{date:row.forDate,shift:row.shiftDone,kind:row.adjType,punchIn:row.punchIn||"",login:row.login||"",punchOut:row.punchOut||"",logout:row.logout||"",duration:row.minutes||"",fromTime:row.fromTime||"",toTime:row.toTime||"",supervisor:row.supervisor||""});
+  else if(kind==="ob")Object.assign(r,{option:row.option,month:row.month,itemKey:row.itemKey,itemTitle:row.itemLabel||"",itemSummary:"",text:row.observation||""});
+  else if(kind==="cb")Object.assign(r,{type:row.ctype,number:row.customerNumber||"",name:row.customerName||"",issue:row.issue||"",due:row.due||"",supervisor:row.supervisor||"",notes:row.notes||""});
+  return r};
+const toLegacyReq=p=>{ const L={a:p.action,kind:p.kind};
+  if(p.action==="list"){L.agent=p.eid||"";if(p.adminKey)L.key=p.adminKey}
+  else if(p.action==="add"){L.rec=toLegacyRec(p.kind,p.row||{})}
+  else if(p.action==="del"){L.id=p.id;if(p.adminKey)L.key=p.adminKey}
+  return L};
+const JSONE=async res=>{ const txt=await res.text(); try{return JSON.parse(txt)}catch(e){throw new Error("The link answered with a web page, not data. Set the deployment access to 'Anyone' and use the /exec link.")} };
+const Store={url:"",ready:null,legacy:false,
+  init(){ if(this.ready)return this.ready; this.ready=(async()=>{let u="";try{u=localStorage.getItem("tep_backend")||""}catch(e){} if(!u){try{const r=await fetch("config.json?v="+Date.now());if(r.ok)u=(await r.json()).backendUrl||""}catch(e){}} this.url=u;this.legacy=false})();return this.ready},
   cloud(){return !!this.url},
-  async raw(p){ let res; try{res=await fetch(this.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(p)})}catch(e){throw new Error(NET)}
-    const txt=await res.text(); let j; try{j=JSON.parse(txt)}catch(e){throw new Error("The link answered with a web page, not data. Set the deployment access to 'Anyone' and use the /exec link.")}
-    if(j&&j.error==="Unknown kind")throw new Error("The Google Script is an OLD version (Unknown kind). Open Apps Script > Deploy > Manage deployments > Edit > New version > Deploy.");
+  async raw(p){ let res; try{res=await fetch(this.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(p)})}catch(e){throw new Error(NET)} return JSONE(res)},
+  async rawLegacy(p){ if(p.action==="ping"){ let res; try{res=await fetch(this.url,{method:"GET",cache:"no-store"})}catch(e){throw new Error(NET)} const j=await JSONE(res); return j&&j.ok!==false?j:{ok:false,error:(j&&j.error)||"No answer"} }
+    return this.raw(toLegacyReq(p))},
+  async probe(){ const j=await this.raw({action:"ping"});
+    if(j&&j.ok){ this.legacy=false; return j }
+    if(j&&j.ok===false&&/Unknown (action|kind)/i.test(j.error||"")){
+      const k=await this.raw({action:"list",kind:"ro",eid:"00000"});
+      if(k&&k.ok){ this.legacy=false; return {ok:true,service:"team-empire-portal",adminKeySet:!!(j.adminKeySet)} }
+      if(k&&k.ok===false&&/Unknown (action|kind)/i.test(k.error||"")){ this.legacy=true; const g=await this.rawLegacy({action:"ping"}); g.legacy=true; return g }
+      return k}
     return j},
+  async tryCall(p){ if(this.legacy){ const j=await this.rawLegacy(p);
+      if(j&&j.ok)return j;
+      if(j&&j.ok===false&&/Unknown (action|kind)/i.test(j.error||"")){ this.legacy=false; return this.raw(p) }
+      return j}
+    const j=await this.raw(p);
+    if(j&&j.ok===false&&/Unknown (action|kind)/i.test(j.error||"")){ const jj=await this.rawLegacy(p); if(jj&&jj.ok){ this.legacy=true; return jj } }
+    return j},
+  async ping(){ await this.init(); if(!this.cloud())return Local.call({action:"ping"});
+    const p=await this.probe(); return p||{ok:false,error:"No answer"}},
   async call(p,admin){ await this.init(); if(!this.cloud())return Local.call(p,admin);
+    const shape=j=>{ j=j||{}; if(j.ok&&p.action==="list")j.rows=normRows(p.kind,j.rows); return j };
     if(admin){let key=sessionStorage.getItem("tep_adminkey")||await askKey();if(!key)throw new Error("Admin key needed");
-      for(let t=0;t<2;t++){const j=await this.raw(Object.assign({},p,{adminKey:key}));if(j.ok)return j;if(/Admin key required/.test(j.error||"")){sessionStorage.removeItem("tep_adminkey");key=await askKey("That key was not accepted. Try again (the ADMIN_KEY from Script properties).");if(!key)throw new Error("Admin key needed");continue}throw new Error(j.error||"Server refused")}
+      for(let t=0;t<2;t++){const j=await this.tryCall(Object.assign({},p,{adminKey:key}));
+        if(j&&j.ok)return shape(j);
+        if(j&&keyErr(j.error)){sessionStorage.removeItem("tep_adminkey");key=await askKey("That key was not accepted. Try again (the ADMIN_KEY from Script properties).");if(!key)throw new Error("Admin key needed");continue}
+        throw new Error(friendly(j&&j.error))}
       throw new Error("Wrong admin key")}
-    const j=await this.raw(p);if(!j.ok)throw new Error(j.error||"Server refused");return j}};
+    const j=await this.tryCall(p);if(!j||!j.ok)throw new Error(friendly(j&&j.error));return shape(j)}};
 function askKey(msg){return new Promise(res=>{const mo=document.createElement("div");mo.className="modal";mo.innerHTML=`<div class="sheet"><h2 style="margin-top:0">Admin key</h2><div class="mut" style="font-size:13px;margin-bottom:8px">${esc(msg||"Enter the ADMIN_KEY you set in the Google Script (kept only for this browser session).")}</div><input id="ak" type="password" autocomplete="off"><div style="display:flex;gap:8px;margin-top:10px"><button class="chip on" id="ok" style="flex:1">OK</button><button class="chip" id="no" style="flex:1">Cancel</button></div></div>`;document.body.appendChild(mo);const f=v=>{mo.remove();res(v)};$("#ok",mo).onclick=()=>{const v=$("#ak",mo).value.trim();if(v)sessionStorage.setItem("tep_adminkey",v);f(v||null)};$("#no",mo).onclick=()=>f(null);$("#ak",mo).focus();$("#ak",mo).onkeydown=e=>{if(e.key==="Enter")$("#ok",mo).click()}})}
 /* this-device fallback: same behaviour as Code.gs, data stays in this browser */
 const Local={rd(k){try{return JSON.parse(localStorage.getItem("tep_local_"+k)||"[]")}catch(e){return[]}},wr(k,v){localStorage.setItem("tep_local_"+k,JSON.stringify(v))},
@@ -33,7 +99,7 @@ const Local={rd(k){try{return JSON.parse(localStorage.getItem("tep_local_"+k)||"
       const i=key?rows.findIndex(x=>key.every(f=>x[f]===r[f])):-1;if(i>=0){r.id=rows[i].id;rows[i]=r;this.wr(k,rows);return{ok:true,id:r.id,updated:true}}r.id="L"+Date.now()+Math.random().toString(36).slice(2,7);rows.push(r);this.wr(k,rows);return{ok:true,id:r.id,updated:false}}
     if(p.action==="list"){if(admin||T().ses().role==="admin")return{ok:true,rows:p.eid?rows.filter(r=>r.eid===p.eid):rows};if(k==="cb")return{ok:false,error:"Admin only"};return{ok:true,rows:rows.filter(r=>r.eid===String(p.eid))}}
     if(p.action==="del"){if(T().ses().role!=="admin")return{ok:false,error:"Admin only"};this.wr(k,rows.filter(r=>r.id!==p.id));return{ok:true}}return{ok:false,error:"Unknown action"}}};
-const banner=()=>Store.cloud()?`<div class="note" style="border-color:var(--ok)">✔ Shared storage connected (Google Sheet).</div>`:`<div class="note">⚠ Not connected to the shared Google Sheet: forms are saved <b>on this device only</b>.${T().ses().role==="admin"?" Connect it in <a href=\"#/req\" style=\"color:var(--acc)\">Requests → Setup</a>.":" Tell your admin."}</div>`;
+const banner=()=>Store.cloud()?`<div class="note" style="border-color:var(--ok)">✔ Shared storage connected (Google Sheet).${Store.legacy?' <b style="color:var(--warn)">The script is an older version – running in compatible mode. Update Code.gs from backend/Code.gs and redeploy.</b>':""}</div>`:`<div class="note">⚠ Not connected to the shared Google Sheet: forms are saved <b>on this device only</b>.${T().ses().role==="admin"?" Connect it in <a href=\"#/req\" style=\"color:var(--acc)\">Requests → Setup</a>.":" Tell your admin."}</div>`;
 const ses=()=>T().ses(),me=()=>{const s=ses();return s.role==="agent"?T().A(s.eid):null};
 const fld=(label,inner,id,req)=>`<div class="fld" data-f="${id||""}"><label>${label}${req?' <b class="rq">*</b>':""}</label>${inner}</div>`;
 const opts=(arr,sel,ph)=>(ph?`<option value="">${ph}</option>`:"")+arr.map(x=>`<option ${x===sel?"selected":""}>${esc(x)}</option>`).join("");
@@ -129,8 +195,9 @@ async function pgRequests(box){ await Store.init(); if(!RS.date)RS.date=dayStr(1
     $("#s-save",box).onclick=()=>{const u=$("#s-url",box).value.trim();if(u&&!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)&&!/^\/exec$|^https?:\/\/localhost/.test(u)){$("#s-out",box).innerHTML=err("The link should look like https://script.google.com/macros/s/…/exec");return}try{u?localStorage.setItem("tep_backend",u):localStorage.removeItem("tep_backend")}catch(e){}Store.ready=null;Store.init().then(()=>{T().toast("Saved");pgRequests(box)})};
     $("#s-clear",box).onclick=()=>{try{localStorage.removeItem("tep_backend")}catch(e){}Store.ready=null;Store.url="";Store.ready=Promise.resolve();T().toast("Using this device only");pgRequests(box)};
     $("#s-test",box).onclick=async()=>{const o=$("#s-out",box);o.innerHTML='<div class="note">Testing…</div>';await Store.init();if(!Store.cloud()){o.innerHTML='<div class="note">No link saved: running in this-device mode (that works, but data is not shared).</div>';return}
-      try{const p=await Store.raw({action:"ping"});if(!p.ok)throw new Error(p.error||"No answer");let msg=`✔ Connected. ${p.adminKeySet?"ADMIN_KEY is set.":"⚠ ADMIN_KEY is NOT set (Project Settings → Script properties) – admin pages will refuse."}`;
-        if(p.adminKeySet){try{await Store.call({action:"list",kind:"ro",eid:"00000"},true);msg+=" ✔ Admin key accepted."}catch(e){msg+=" ⚠ "+e.message}}o.innerHTML=`<div class="note" style="border-color:var(--ok)">${esc(msg)}</div>`}catch(e){o.innerHTML=err(e)}}};
+      try{const p=await Store.ping();if(!p||!p.ok)throw new Error((p&&p.error)||"No answer");let msg=`✔ Connected${Store.legacy?" – the script answered in the OLD format (compatible mode is on). Paste backend/Code.gs and redeploy a new version to fix it properly.":` · new format. ${p.adminKeySet?"ADMIN_KEY is set.":"⚠ ADMIN_KEY is NOT set (Project Settings → Script properties) – admin pages will refuse."}`}`;
+        try{await Store.call({action:"list",kind:"ro",eid:"00000"},true);msg+=" ✔ Admin key accepted."}catch(e){msg+=" ⚠ "+e.message}
+        o.innerHTML=`<div class="note" style="border-color:var(--ok)">${esc(msg)}</div>`}catch(e){o.innerHTML=err(e)}}};
   let rows;try{rows=(await Store.call({action:"list",kind:RS.tab},true)).rows}catch(e){box.innerHTML=head+err(e)+'<button class="chip" id="rt">Try again</button>';wire();$("#rt",box).onclick=()=>pgRequests(box);return}
   if(RS.tab==="ro"){const AGS=T().AG(),day=rows.filter(r=>r.forDate===RS.date),by={};day.forEach(r=>(by[r.shift]=by[r.shift]||[]).push(r.agentName));const done=new Set(day.map(r=>r.eid)),pend=AGS.filter(a=>!done.has(a.eid));
     box.innerHTML=head+`<div style="margin:8px 0"><input id="r-d" type="date" value="${esc(RS.date)}"></div><h2>${esc(nice(RS.date))} · ${day.length} of ${AGS.length} submitted</h2>`+T().tbl(["Shift","Count","Agents"],SHIFTS.filter(s=>by[s]).map(s=>[s,by[s].length,by[s].sort().join(", ")]),"Nobody has submitted for this date yet.")+`<h2>Not submitted (${pend.length})</h2><div class="chips">${pend.map(a=>`<span class="tag">${esc(a.name)}</span>`).join("")||'<span class="mut">Everyone submitted ✔</span>'}</div>`;
