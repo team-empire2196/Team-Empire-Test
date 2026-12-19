@@ -135,9 +135,13 @@ function pgOverview(){ const ags=AG(); const cov=M().coverage, w=M().warnings||[
   h+=`<h2>Data coverage</h2><div class="card">${Object.entries(cov).map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b>${esc(v.first?dstr(v.first)+" – "+dstr(v.last):"no rows")}</b></div>`).join("")}</div>`;
   if(w.length)h+=w.map(x=>`<div class="note">${esc(x)}</div>`).join("");
   return h}
-function pgTeam(m){return `<a class="back" href="#/ov">‹ Back</a><h1>${esc(MLABEL[m])} · whole team</h1>`+teamDetail(m)}
+const viewBar=()=>SES&&SES.role==="admin"?`<button class="viewsel" id="vsel" type="button"><span>👤 Viewing: <b>${SEL&&A(SEL)?esc(A(SEL).name):"All agents"}</b></span><span>▾</span></button>`:"";
+function pgPerfAll(){ const ags=AG(),top=[...ags].sort((x,y)=>(y.kpi.final||0)-(x.kpi.final||0));
+  return viewBar()+`<h1>All Agents · ${esc(M().label)}</h1><div class="mut" style="margin:-4px 0 8px;font-size:13px">Team view. Tap a card for every agent's numbers, or tap an agent below (or use “Viewing”) to see one person.</div><div class="grid">${METRICS.map(m=>card(m.id,teamInfo(m.id),"#/perf/all/m/"+m.id)).join("")}</div>
+  <h2>Agents (${ags.length})</h2><div class="list">${top.map((g,i)=>`<a class="row" href="#/perf/${g.eid}"><b style="width:22px;text-align:center">${i+1}</b>${photo(g)}<span class="g"><b>${esc(g.name)}</b><span class="mut" style="font-size:12px">${esc(g.eid)} · ${esc(g.tl)}</span></span><b style="color:var(--head)">${fv("final",g.kpi.final)}</b><span class="cat">${esc(g.kpi.category||"-")}</span></a>`).join("")}</div>`}
+function pgTeam(m,back){back=back||"#/ov";return `<a class="back" href="${back}">‹ Back</a><h1>${esc(MLABEL[m])} · whole team</h1>`+teamDetail(m)}
 function pgPerf(eid){ const a=A(eid); if(!a)return `<div class="note">Agent not found.</div>`;
-  let h=`<div class="hero">${photo(a)}<div style="flex:1;min-width:0"><div class="nm">${esc(a.name)}</div><div class="mut">EID ${esc(a.eid)} · TL ${esc(a.tl)}</div><div class="mut">${esc(M().label)}</div></div><div style="text-align:right"><div class="fs">${fv("final",a.kpi.final)}</div><span class="cat">${esc(a.kpi.category||"-")}</span></div></div>`;
+  let h=viewBar()+`<div class="hero">${photo(a)}<div style="flex:1;min-width:0"><div class="nm">${esc(a.name)}</div><div class="mut">EID ${esc(a.eid)} · TL ${esc(a.tl)}</div><div class="mut">${esc(M().label)}</div></div><div style="text-align:right"><div class="fs">${fv("final",a.kpi.final)}</div><span class="cat">${esc(a.kpi.category||"-")}</span></div></div>`;
   if(SES&&SES.role==="agent")h+=`<div id="rbanner"></div>`;
   h+=`<div class="grid">${METRICS.filter(m=>m.id!=="final").map(m=>card(m.id,info(a,m.id),`#/perf/${eid}/m/${m.id}`)).join("")}</div>
   <h2>KPI breakdown</h2><a class="btn" href="#/perf/${eid}/m/final"><button class="chip on">Open full KPI breakdown</button></a>`;
@@ -147,7 +151,7 @@ function pgDetail(eid,m){const a=A(eid);return `<a class="back" href="#/perf/${e
 /* ---------- salary ---------- */
 function pgSalary(eid){ const S=DATA.salary[MONTH]; if(!S)return `<div class="note">No salary data.</div>`;
   const cyc=S.cycles[S.cycles.length-1]; const modeLbl={prev:"Previous salary cycle",cur:"Current expected salary"};
-  let h=`<h1>Salary Data</h1><div class="chips">${["prev","cur"].map(k=>`<button class="chip ${SALMODE===k?"on":""}" data-sm="${k}">${modeLbl[k]}</button>`).join("")}</div>`;
+  let h=viewBar()+`<h1>Salary Data</h1><div class="chips">${["prev","cur"].map(k=>`<button class="chip ${SALMODE===k?"on":""}" data-sm="${k}">${modeLbl[k]}</button>`).join("")}</div>`;
   const a=A(eid); const s=S.byAgent[eid][SALMODE];
   h+=`<div class="note">Cycle ${dstr(cyc.start)} – ${dstr(cyc.end)} · data up to ${dstr(cyc.lastDay)}${SALMODE==="cur"?" · <b>in progress</b> (days present in the data only)":""}. ${SALMODE==="prev"?"Uses the "+esc(S.kpiSideTitle||"previous KPI")+" bucket and each day's own skill.":"Uses the current KPI category and the Premium rate."}</div>`;
   h+=`<div class="hero">${photo(a)}<div style="flex:1"><div class="nm">${esc(a.name)}</div><div class="mut">KPI bucket ${esc(s.category)} · bonus ৳${s.bonusPerHour}/h</div></div></div><div class="big" id="bigtotal" data-v="${s.total}">${money(0)}</div>`;
@@ -158,14 +162,28 @@ function pgSalary(eid){ const S=DATA.salary[MONTH]; if(!S)return `<div class="no
   if(SES.role==="admin"){const rows=AG().map(g=>{const t=S.byAgent[g.eid][SALMODE];return [H(`<a href="#/sal/${g.eid}">${esc(g.name)}</a>`),t.category,t.hours.toFixed(2),money(t.basic),money(t.bonus),money(t.total)]});
     const T=AG().reduce((x,g)=>x+S.byAgent[g.eid][SALMODE].total,0);h+="<h2>Team table</h2>"+tbl(["Agent","Cat","Hours","Basic","Bonus","Total"],rows)+`<div class="kv"><span>Team total</span><b>${money(T)}</b></div>`}
   return h}
+function pgSalaryAll(){ const S=DATA.salary[MONTH]; if(!S)return `<div class="note">No salary data.</div>`;
+  const cyc=S.cycles[S.cycles.length-1],modeLbl={prev:"Previous salary cycle",cur:"Current expected salary"},ags=AG();
+  const sm=g=>S.byAgent[g.eid][SALMODE]; let tot=0,basic=0,bonus=0,hours=0;const bySkill={},hSkill={},byDay={};
+  ags.forEach(g=>{const s=sm(g);tot+=s.total;basic+=s.basic;bonus+=s.bonus;hours+=s.hours;for(const k in s.basicBySkill){bySkill[k]=(bySkill[k]||0)+s.basicBySkill[k];hSkill[k]=(hSkill[k]||0)+s.hoursBySkill[k]}s.days.forEach(d=>byDay[d.date]=(byDay[d.date]||0)+d.pay)});
+  const days=Object.keys(byDay).sort(),mx=Math.max(1,...days.map(d=>byDay[d])),bw=300/Math.max(1,days.length);
+  let h=viewBar()+`<h1>Salary Data · All agents</h1><div class="chips">${["prev","cur"].map(k=>`<button class="chip ${SALMODE===k?"on":""}" data-sm="${k}">${modeLbl[k]}</button>`).join("")}</div>`;
+  h+=`<div class="note">Cycle ${dstr(cyc.start)} – ${dstr(cyc.end)} · data up to ${dstr(cyc.lastDay)}${SALMODE==="cur"?" · <b>in progress</b> (days present in the data only)":""}.</div>`;
+  h+=`<div class="mut" style="text-align:center;font-size:13px">Team total · ${ags.length} agents</div><div class="big" id="bigtotal" data-v="${tot}">${money(0)}</div>`;
+  h+=`<div class="card">${Object.keys(bySkill).map(k=>`<div class="kv"><span>Basic · ${esc(k)} (${hSkill[k].toFixed(2)} h)</span><b>${money(bySkill[k])}</b></div>`).join("")}<div class="kv"><span>KPI bonus</span><b>${money(bonus)}</b></div><div class="kv"><span><b>Total</b> · ${hours.toFixed(2)} paid hours</span><b style="color:var(--head)">${money(tot)}</b></div></div>`;
+  h+=`<h2>Daily pay (all agents)</h2><div class="card"><svg class="svgbar" viewBox="0 0 300 120" preserveAspectRatio="none">${days.map((d,i)=>{const hh=byDay[d]/mx*100;return `<rect x="${i*bw+1}" y="${110-hh}" width="${Math.max(2,bw-3)}" height="${hh}" rx="2" fill="var(--acc)"><title>${d}: ${money(byDay[d])}</title></rect>`}).join("")}</svg></div>`;
+  h+="<h2>Agents</h2>"+tbl(["Agent","Cat","Hours","Basic","Bonus","Total"],ags.map(g=>{const t=sm(g);return [H(`<a href="#/sal/${g.eid}">${esc(g.name)}</a>`),t.category,t.hours.toFixed(2),money(t.basic),money(t.bonus),money(t.total)]}));
+  return h}
 function countUp(){const el=$("#bigtotal");if(!el)return;const to=+el.dataset.v,t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/900);el.textContent=money(to*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)})(t0)}
 const pgStub=(t,p)=>`<h1>${esc(t)}</h1><div class="note">${esc(p)}</div>`;
 
 /* ---------- FX glue ---------- */
 const AUD=new Set(["ce","empathy","rtc"]);
 function sceneFor(parts){ const r=parts[0], m=r==="perf"?(parts[2]==="m"?parts[3]:null):(r==="ov"&&parts[1]==="t"?parts[2]:null);
-  if(m){ if(AUD.has(m))return "aurora"; if(["adherence","dkb","lag","login","break","overbreak"].includes(m))return "digits"; if(["csat","aht","fcr"].includes(m))return "waves"; return "honey"}
-  return ({ov:"space",sal:"money",cb:"ripples",ob:"lens",req:SES&&SES.role==="admin"?"aurora":"digits",perf:"none"})[r]||"honey"}
+  if(m){ return ({ce:"aurora",empathy:"orbs",rtc:"radar",adherence:"gears",dkb:"tiles",lag:"tunnel",login:"tunnel",break:"digits",overbreak:"digits",csat:"waves",aht:"waves",fcr:"honey",escalation:"lens",service:"ripples",quiz:"honey",final:"crystals"})[m]||"honey"}
+  if(r==="perf")return SES&&SES.role==="admin"&&(parts[1]==="all"||(!parts[1]&&!SEL))?"orbs":"crystals";
+  return ({ov:"space",sal:"money",cb:"ripples",ob:"lens",req:SES&&SES.role==="admin"?"aurora":"digits"})[r]||"honey"}
+function variantFor(parts){const r=parts[0],m=r==="perf"?(parts[2]==="m"?parts[3]:null):(r==="ov"&&parts[1]==="t"?parts[2]:null);return (m==="aht"||m==="login"||(r==="req"&&SES&&SES.role==="admin"))?1:0}
 function powerMax(){const P=DATA.config.kpiParams,g=k=>(P.find(p=>p.key===k)||{}).max||0;const tot=["ce","empathy","fcr","service","adherence","login","aht","csat","break"].reduce((s,k)=>s+g(k),0);return tot*(1+g("dkb")+g("quiz")+g("escalation"))}
 function welcomeInfo(){ const ags=AG(),f=a=>a.kpi.final||0,mx=powerMax();
   if(SES.role==="admin"){const av=avg(ags.map(f)),top=[...ags].sort((x,y)=>f(y)-f(x))[0];return {title:"Welcome to Team Empire",photo:null,power:Math.min(1,av/mx),powerLabel:`team avg ${av.toFixed(2)} of ${mx.toFixed(1)}`,stats:[["Agents",String(ags.length)],["Team avg",av.toFixed(2)],["Top score",top.name.split(" ")[0]],["Month",M().label.split(" ")[0]]]}}
@@ -184,24 +202,27 @@ function bindApk(){ document.querySelectorAll("[data-apk]").forEach(l=>{l.onclic
 
 /* ---------- shell ---------- */
 function menu(){return SES.role==="admin"?[["ov","Overview"],["perf","My Performance"],["sal","Salary Data"],["cb","Callback Input"],["ob","Observation"],["req","Requests"]]:[["perf","My Performance"],["sal","Salary Data"],["cb","Callback Input"],["ob","Observation"],["req","Requirement"]]}
-function curEid(){return SES.role==="agent"?SES.eid:(SEL||M().order[0])}
+function curEid(){return SES.role==="agent"?SES.eid:SEL}
 function shell(route,body){ const app=$("#app");
   app.innerHTML=apkStrip()+`<div class="hdr"><button class="ib" id="lo" aria-label="Log out">⏻ Logout</button><img class="logo" src="logo.png" alt="Team Empire"><span class="sp"></span>
   ${SES.role==="admin"?`<button class="ib" id="pick" aria-label="Choose agent" title="Choose agent">👤</button>`:""}<select class="ib" id="mon">${DATA.meta.months.map(m=>`<option value="${m}" ${m===MONTH?"selected":""}>${esc(new Date(m+"-01T00:00:00").toLocaleDateString("en-GB",{month:"short",year:"2-digit"}))}</option>`).join("")}</select><button class="ib" id="th" aria-label="Light/dark">☀</button>${SES.role==="admin"?`<button class="ib gold" id="upd" aria-label="Update data" title="Update data">⟳</button>`:""}</div>
   <main class="page">${body}</main><nav class="bar">${menu().map(([r,l])=>`<a href="#/${r}${r==="perf"?"":""}" class="${route===r?"on":""}">${l}</a>`).join("")}</nav>`;
   bindApk();
-  $("#lo").onclick=()=>{sessionStorage.removeItem(SKEY);SES=null;location.hash="";render()};
+  $("#lo").onclick=()=>{sessionStorage.removeItem(SKEY);SES=null;SEL=null;location.hash="";render()};
   $("#th").onclick=()=>{const r=document.documentElement;const n=r.dataset.theme==="light"?"dark":"light";r.dataset.theme=n;try{localStorage.setItem("tep_theme",n)}catch(e){}if(window.FX)FX.light();render()};
   $("#mon").onchange=e=>{MONTH=e.target.value;render()};
   const up=$("#upd");if(up)up.onclick=()=>{if(window.Updater)Updater.open();else toast("Updater not loaded")};
-  const pk=$("#pick");if(pk)pk.onclick=openPicker;
+  const pk=$("#pick");if(pk)pk.onclick=openPicker;const vs=$("#vsel");if(vs)vs.onclick=openPicker;
   document.querySelectorAll("[data-sm]").forEach(b=>b.onclick=()=>{SALMODE=b.dataset.sm;render()});
 }
 function openPicker(){ const mo=document.createElement("div");mo.className="modal";mo.innerHTML=`<div class="sheet"><input id="q" placeholder="Search name, EID, TL…" autocomplete="off"><div class="list" id="ql" style="margin-top:10px"></div></div>`;document.body.appendChild(mo);
-  const draw=()=>{const q=$("#q",mo).value.toLowerCase().trim();$("#ql",mo).innerHTML=AG().filter(a=>!q||[a.name,a.eid,a.tl,a.genex].join(" ").toLowerCase().includes(q)).map(a=>`<button class="row" data-e="${a.eid}">${photo(a)}<span class="g"><b>${esc(a.name)}</b><span class="mut" style="font-size:12px">${esc(a.eid)} · ${esc(a.tl)}</span></span></button>`).join("")};
-  draw();$("#q",mo).oninput=draw;mo.onclick=e=>{const b=e.target.closest("[data-e]");if(b){SEL=b.dataset.e;mo.remove();location.hash="#/perf/"+SEL}else if(e.target===mo)mo.remove()}}
+  const draw=()=>{const q=$("#q",mo).value.toLowerCase().trim();const allRow=(!q||"all agents team".includes(q))?`<button class="row ${!SEL?"sel":""}" data-all="1"><span class="allic">👥</span><span class="g"><b>All agents</b><span class="mut" style="font-size:12px">${AG().length} agents · team view</span></span>${!SEL?"<b>✔</b>":""}</button>`:"";$("#ql",mo).innerHTML=allRow+AG().filter(a=>!q||[a.name,a.eid,a.tl,a.genex].join(" ").toLowerCase().includes(q)).map(a=>`<button class="row ${SEL===a.eid?"sel":""}" data-e="${a.eid}">${photo(a)}<span class="g"><b>${esc(a.name)}</b><span class="mut" style="font-size:12px">${esc(a.eid)} · ${esc(a.tl)}</span></span>${SEL===a.eid?"<b>✔</b>":""}</button>`).join("")};
+  draw();$("#q",mo).oninput=draw;mo.onclick=e=>{const onSal=(location.hash||"").startsWith("#/sal"),pre=onSal?"#/sal/":"#/perf/",all=e.target.closest("[data-all]"),b=e.target.closest("[data-e]");
+    if(all){SEL=null;mo.remove();location.hash=pre+"all"}else if(b){SEL=b.dataset.e;mo.remove();location.hash=pre+SEL}else if(e.target===mo)mo.remove()}}
 
-function loginView(){ document.documentElement.dataset.pg="";if(window.FX)FX.bg("galaxy"); $("#app").innerHTML=apkTop()+`<div class="login"><div class="box"><img src="logo.png" alt="Team Empire"><h1 style="text-align:center">Team Empire</h1>
+function loginVideoHtml(){ if(window.FX&&FX.off)return "";const c=navigator.connection||{},dm=navigator.deviceMemory||8,lite=dm<=3||c.saveData||/2g|3g/.test(c.effectiveType||"")||(navigator.hardwareConcurrency||8)<=3;
+  const still=!!(window.FX&&FX.reduced)||!!c.saveData;const base="media/jungle-loop"+(lite?"-lite":"");return `<video class="vidbg" muted loop playsinline webkit-playsinline ${still?"":"autoplay"} preload="${still?"none":"auto"}" poster="media/jungle-poster.jpg" disablepictureinpicture aria-hidden="true"><source src="${base}.mp4" type="video/mp4"><source src="${base}.webm" type="video/webm"></video><div class="vidshade"></div>`}
+function loginView(){ document.documentElement.dataset.pg="";const vh=loginVideoHtml();if(window.FX)FX.bg(vh?"none":"galaxy"); $("#app").innerHTML=vh+apkTop()+`<div class="login"><div class="box"><img src="logo.png" alt="Team Empire"><h1 style="text-align:center">Team Empire</h1>
   <label>Username / Genex ID</label><input id="u" autocomplete="username" autocapitalize="none"><label>Password</label><input id="p" type="password" autocomplete="current-password">
   <button class="ib gold" id="go" style="width:100%;margin-top:14px">Log in</button><div class="err" id="er"></div></div></div>`;
   const go=async()=>{const u=$("#u").value.trim().toLowerCase(),p=$("#p").value,C=window.AUTH_CONFIG;$("#er").textContent="";
@@ -210,8 +231,11 @@ function loginView(){ document.documentElement.dataset.pg="";if(window.FX)FX.bg(
     else{const ag=AG().find(a=>(a.genex||"").toLowerCase()===u);
       if(ag){const own=C.AGENT_OWN&&C.AGENT_OWN[u];const ok=own?(await sha(u+":"+p))===own:(await sha("agent:"+p))===C.AGENT_COMMON_HASH;if(ok)SES={role:"agent",eid:ag.eid,name:ag.name}}}
     if(!SES){$("#er").textContent="Wrong username or password";return}
-    sessionStorage.setItem(SKEY,JSON.stringify(SES));const enter=()=>{location.hash=SES.role==="admin"?"#/ov":"#/perf";lastKey=null;render(true)};(window.FX&&FX.welcome)?FX.welcome(welcomeInfo(),enter):enter()};
-  $("#go").onclick=go;$("#p").onkeydown=e=>{if(e.key==="Enter")go()};bindApk()}
+    sessionStorage.setItem(SKEY,JSON.stringify(SES));const enter=()=>{SEL=null;location.hash=SES.role==="admin"?"#/ov":"#/perf";lastKey=null;render(true)};(window.FX&&FX.welcome)?FX.welcome(welcomeInfo(),enter):enter()};
+  $("#go").onclick=go;$("#p").onkeydown=e=>{if(e.key==="Enter")go()};bindApk();
+  const vv=$(".vidbg");if(vv){vv.muted=true;const pl=()=>{const p=vv.play();if(p&&p.catch)p.catch(()=>{})};if(vv.hasAttribute("autoplay"))pl();
+    const fail=()=>{if(!document.body.contains(vv))return;vv.remove();const sh=$(".vidshade");if(sh)sh.remove();if(window.FX)FX.bg("galaxy")};vv.addEventListener("error",fail);const ss=vv.querySelectorAll("source");if(ss.length)ss[ss.length-1].addEventListener("error",fail);
+    document.addEventListener("visibilitychange",function h(){if(!document.body.contains(vv)){document.removeEventListener("visibilitychange",h);return}if(document.hidden)vv.pause();else if(vv.hasAttribute("autoplay"))pl()})}}
 
 let lastKey=null;
 function render(fresh){ if(!DATA)return; if(!SES){lastKey=null;loginView();return}
@@ -224,16 +248,18 @@ function doRender(nav){ if(!DATA)return; if(!SES){loginView();return}
   let body="",route=r;
   try{
   if(r==="ov"){body=parts[1]==="t"&&MLABEL[parts[2]]?pgTeam(parts[2]):pgOverview()}
-  else if(r==="perf"){let e=SES.role==="agent"?SES.eid:(parts[1]||curEid());if(SES.role==="admin"){SEL=e}
-    body=parts[2]==="m"&&MLABEL[parts[3]]?pgDetail(e,parts[3]):pgPerf(e)}
-  else if(r==="sal"){let e=SES.role==="agent"?SES.eid:(parts[1]||curEid());if(SES.role==="admin")SEL=e;body=pgSalary(e)}
+  else if(r==="perf"){let e;if(SES.role==="agent")e=SES.eid;else{if(parts[1]==="all")SEL=null;else if(parts[1])SEL=parts[1];e=SEL}
+    if(!e)body=parts[2]==="m"&&MLABEL[parts[3]]?pgTeam(parts[3],"#/perf/all"):pgPerfAll();
+    else body=parts[2]==="m"&&MLABEL[parts[3]]?pgDetail(e,parts[3]):pgPerf(e)}
+  else if(r==="sal"){let e;if(SES.role==="agent")e=SES.eid;else{if(parts[1]==="all")SEL=null;else if(parts[1])SEL=parts[1];e=SEL}
+    body=e?pgSalary(e):pgSalaryAll()}
   else if(r==="cb"||r==="ob"||r==="req")body=window.Forms?Forms.page(r):pgStub("Forms","forms.js missing");
   else body=`<div class="note">Page not found.</div>`;
   }catch(err){console.error(err);body=`<div class="note">Could not draw this page: ${esc(err.message)}</div>`}
   shell(route,body);window.scrollTo(0,0);countUp();
   if(window.Forms){if(r==="cb"||r==="ob"||r==="req")Forms.bind(r);if(r==="perf"&&SES.role==="agent"&&parts[2]!=="m")Forms.rosterBanner()}
   document.documentElement.dataset.pg=(r==="perf"&&parts[2]!=="m")?"perf":"";
-  if(window.FX){FX.bg(sceneFor(parts.length?parts:[r]));FX.counts($(".page"));
+  if(window.FX){FX.bg(sceneFor(parts.length?parts:[r]),variantFor(parts.length?parts:[r]));FX.counts($(".page"));
     const mm=r==="perf"&&parts[2]==="m"?parts[3]:(r==="ov"&&parts[1]==="t"?parts[2]:null);
     if(nav&&mm&&AUD.has(mm))FX.auditor(mm==="ce"?"Auditing a call for critical errors…":mm==="empathy"?"Auditing empathy on the call…":"Checking RTC on the call…")}}
 

@@ -38,12 +38,17 @@ SC.lens={init(){},draw(t){const rows=Math.ceil(H/22);for(let r=0;r<rows;r++){con
 SC.honey={init(){},draw(t){const r=30,hx=r*1.5,hy=r*Math.sqrt(3);for(let c=-1;c*hx<W+r;c++)for(let rw=-1;rw*hy<H+r;rw++){const x=c*hx,y=rw*hy+(c%2?hy/2:0),p=(Math.sin(t/1100+(x+y)*.012)+1)/2;cx.strokeStyle=ink(.04+.14*p*p);cx.lineWidth=1;cx.beginPath();for(let i=0;i<6;i++){const a=i*Math.PI/3;i?cx.lineTo(x+r*.92*Math.cos(a),y+r*.92*Math.sin(a)):cx.moveTo(x+r*.92*Math.cos(a),y+r*.92*Math.sin(a))}cx.closePath();cx.stroke();if(p>.93){cx.fillStyle="rgba(122,77,255,.14)";cx.fill()}}}};
 let last=0;
 function loop(){raf=requestAnimationFrame(loop);const t=performance.now()-t0,dt=Math.min(60,t-last||16);last=t;if(!cur)return;if(!cur.keep)base();cur.draw(t,dt)}
-FX.bg=function(name){ ensure();document.body.classList.toggle("has-bg",!!name&&name!=="none");FX.scene=name||null;cv.dataset.scene=name||"none";
-  if(!name||name==="none"){cur=null;cancelAnimationFrame(raf);raf=0;cx.clearRect(0,0,W,H);cv.style.display="none";wm.style.display="none";return}
-  cv.style.display="block";wm.style.display=name==="galaxy"?"none":"block";const s=SC[name]||SC.honey;if(cur===s&&raf)return;cur=s;if(s.init)s.init();
+const FB2D={crystals:"honey",orbs:"aurora",radar:"ripples",gears:"honey",tiles:"honey",tunnel:"waves",welcome:"galaxy"};
+function use2d(name){const nm=FB2D[name]||name;cv.style.display="block";cv.dataset.mode="2d";wm.style.display=nm==="galaxy"?"none":"block";const s=SC[nm]||SC.honey;if(cur===s&&raf)return;cur=s;if(s.init)s.init();
   if(FX.off||FX.reduced){cancelAnimationFrame(raf);raf=0;if(!s.keep)base();s.draw(1500,16);return}
-  if(!raf){last=0;loop()}};
-FX.light=()=>{if(cur&&cur.init)cur.init()};
+  if(!raf){last=0;loop()}}
+FX.bg=function(name,variant){ ensure();document.body.classList.toggle("has-bg",!!name&&name!=="none");FX.scene=name||null;cv.dataset.scene=name||"none";
+  if(!name||name==="none"){if(window.FX3D)FX3D.stop();cur=null;cancelAnimationFrame(raf);raf=0;cx.clearRect(0,0,W,H);cv.style.display="none";cv.dataset.mode="none";wm.style.display="none";return}
+  /* real-time 3D first (adaptive quality inside FX3D); the 2D canvas scenes are the fallback for devices/browsers that cannot do it */
+  if(!FX.off&&window.FX3D&&FX3D.scenes.indexOf(name)>=0){cancelAnimationFrame(raf);raf=0;cur=null;cv.style.display="none";
+    const ok=FX3D.start(name,{variant:variant||0,onFallback:n=>{FX.scene=n;use2d(n)}});if(ok){cv.dataset.mode="3d";wm.style.display=name==="galaxy"?"none":"block";return}}
+  if(window.FX3D)FX3D.stop();use2d(name)};
+FX.light=()=>{if(window.FX3D&&FX3D.running())FX3D.rebuild();if(cur&&cur.init)cur.init()};
 /* count-up for simple numeric values */
 FX.counts=function(rootEl){ if(FX.off||FX.reduced)return;(rootEl||document).querySelectorAll(".card .vl").forEach(el=>{const m=/^(-?\d+(?:\.\d+)?)(%|s)?$/.exec(el.textContent.trim());if(!m)return;const to=+m[1],dec=(m[1].split(".")[1]||"").length,suf=m[2]||"",s=performance.now();(function f(n){const p=Math.min(1,(n-s)/800);el.textContent=(to*(1-Math.pow(1-p,3))).toFixed(dec)+suf;if(p<1)requestAnimationFrame(f)})(s)})};
 /* logo glow page change */
@@ -65,8 +70,8 @@ FX.welcome=function(o,done){ if(FX.off||FX.reduced){done();return}
   w.innerHTML=`<canvas class="warp"></canvas><button class="skp">Skip</button><div class="wc"><div class="lgw"><div class="flare"></div><img src="${o.photo?esc(o.photo):"logo.png"}" class="${o.photo?"ph":"lg"}" alt=""></div><h1 class="ty"></h1><div class="gr">${g[0]} · ${g[1]}</div><div class="qt"><div class="qe"></div><div class="qb"></div></div><div class="pw"><div class="pl">Empire Power · ${esc(o.powerLabel)}</div><div class="pb"><i></i></div></div><div class="stt">${o.stats.map(s=>`<div><b data-n="${esc(s[1])}">${esc(s[1])}</b><span>${esc(s[0])}</span></div>`).join("")}</div><button class="ib gold ent">Enter</button></div>`;
   document.body.appendChild(w);let over=false,T=[];const fin=()=>{if(over)return;over=true;T.forEach(clearTimeout);cancelAnimationFrame(wr);w.classList.add("out");setTimeout(()=>{w.remove();done()},350)};
   w.querySelector(".skp").onclick=fin;w.querySelector(".ent").onclick=fin;
-  const c=w.querySelector(".warp"),x=c.getContext("2d");c.width=innerWidth;c.height=innerHeight;const st=Array.from({length:150},()=>({a:rnd(6.283),d:rnd(10,60),v:rnd(.6,1.6)}));const ws=performance.now();let wr;
-  (function f(n){const k=(n-ws)/1700;x.fillStyle=k<1?"rgba(10,5,24,.28)":"rgba(10,5,24,.14)";x.fillRect(0,0,c.width,c.height);const cxn=c.width/2,cyn=c.height/2;st.forEach(s=>{const sp=k<1?(1+k*k*28):1.4;const d0=s.d;s.d+=s.v*sp;const R=Math.hypot(cxn,cyn);if(s.d>R){s.d=rnd(5,40);s.a=rnd(6.283)}x.strokeStyle=k<1?"rgba(255,215,245,.9)":"rgba(255,255,255,.5)";x.lineWidth=k<1?1.5:1;x.beginPath();x.moveTo(cxn+Math.cos(s.a)*d0,cyn+Math.sin(s.a)*d0);x.lineTo(cxn+Math.cos(s.a)*s.d,cyn+Math.sin(s.a)*s.d);x.stroke()});wr=requestAnimationFrame(f)})(ws);
+  const use3d=!FX.off&&window.FX3D&&FX3D.start("welcome",{overlay:w});const c=w.querySelector(".warp");if(use3d)c.remove();const x=use3d?null:c.getContext("2d");if(!use3d){c.width=innerWidth;c.height=innerHeight}const st=Array.from({length:150},()=>({a:rnd(6.283),d:rnd(10,60),v:rnd(.6,1.6)}));const ws=performance.now();let wr;
+  if(!use3d)(function f(n){const k=(n-ws)/1700;x.fillStyle=k<1?"rgba(10,5,24,.28)":"rgba(10,5,24,.14)";x.fillRect(0,0,c.width,c.height);const cxn=c.width/2,cyn=c.height/2;st.forEach(s=>{const sp=k<1?(1+k*k*28):1.4;const d0=s.d;s.d+=s.v*sp;const R=Math.hypot(cxn,cyn);if(s.d>R){s.d=rnd(5,40);s.a=rnd(6.283)}x.strokeStyle=k<1?"rgba(255,215,245,.9)":"rgba(255,255,255,.5)";x.lineWidth=k<1?1.5:1;x.beginPath();x.moveTo(cxn+Math.cos(s.a)*d0,cyn+Math.sin(s.a)*d0);x.lineTo(cxn+Math.cos(s.a)*s.d,cyn+Math.sin(s.a)*s.d);x.stroke()});wr=requestAnimationFrame(f)})(ws);
   const at=(ms,fn)=>T.push(setTimeout(fn,ms));at(1500,()=>w.classList.add("s1"));
   const ty=w.querySelector(".ty"),txt=o.title;at(2000,()=>{let i=0;const iv=setInterval(()=>{ty.textContent=txt.slice(0,++i);if(i>=txt.length)clearInterval(iv)},45);T.push(iv)});
   at(3000,()=>w.classList.add("s2"));

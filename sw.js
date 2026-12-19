@@ -1,8 +1,8 @@
 /* Team Empire service worker: network-first (fresh data whenever online), offline fallback from cache.
    VERSION + PRECACHE are rewritten by scripts/bump_sw.py - run it before EVERY release. */
 /*BUMP:START*/
-const VERSION = "tep-13-20261214-72ec47e3530e";
-const PRECACHE = ["./", "app.js", "auth-config.js", "builddata.js", "config.json", "data/dashboard.json", "forms.js", "fx.js", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "index.html", "login-anim.css", "login-anim.js", "logo.png", "manifest.webmanifest", "photos/20305689.jpg", "photos/20306594.jpg", "photos/20307666.jpg", "photos/20308242.jpg", "photos/20308468.jpg", "photos/20308582.jpg", "photos/20308668.jpg", "photos/20308673.jpg", "photos/20308880.jpg", "photos/20308894.jpg", "photos/20308896.jpg", "photos/20308978.jpg", "photos/20309402.jpg", "photos/20309403.jpg", "photos/20309615.jpg", "photos/20309628.jpg", "photos/20309669.jpg", "photos/20309676.jpg", "photos/20309745.jpg", "photos/20309748.jpg", "photos/20309751.jpg", "photos/20309752.jpg", "photos/20309779.jpg", "photos/20309865.jpg", "photos/20309919.jpg", "photos/20309928.jpg", "photos/20309930.jpg", "photos/20309940.jpg", "photos/20309974.jpg", "styles.css", "updater.js", "vendor/JSZIP-LICENSE.txt", "vendor/jszip.min.js", "xlsxreader.js"];
+const VERSION = "tep-18-20261219-b9c8cc401862";
+const PRECACHE = ["./", "app.js", "auth-config.js", "builddata.js", "config.json", "data/dashboard.json", "forms.js", "fx.js", "fx3d.js", "gl3d.js", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "index.html", "login-anim.css", "login-anim.js", "logo.png", "manifest.webmanifest", "media/jungle-poster.jpg", "photos/20305689.jpg", "photos/20306594.jpg", "photos/20307666.jpg", "photos/20308242.jpg", "photos/20308468.jpg", "photos/20308582.jpg", "photos/20308668.jpg", "photos/20308673.jpg", "photos/20308880.jpg", "photos/20308894.jpg", "photos/20308896.jpg", "photos/20308978.jpg", "photos/20309402.jpg", "photos/20309403.jpg", "photos/20309615.jpg", "photos/20309628.jpg", "photos/20309669.jpg", "photos/20309676.jpg", "photos/20309745.jpg", "photos/20309748.jpg", "photos/20309751.jpg", "photos/20309752.jpg", "photos/20309779.jpg", "photos/20309865.jpg", "photos/20309919.jpg", "photos/20309928.jpg", "photos/20309930.jpg", "photos/20309940.jpg", "photos/20309974.jpg", "styles.css", "updater.js", "vendor/JSZIP-LICENSE.txt", "vendor/jszip.min.js", "xlsxreader.js"];
 /*BUMP:END*/
 const DATA_PATH = /\/data\/dashboard\.json$/;
 const TIMEOUT_MS = 4500;
@@ -29,7 +29,7 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;           // Google Script, GitHub API, fonts: never touched
-  if (/\/apk\//.test(url.pathname)) return;                    // the APK download is never cached by the service worker
+  if (/\/(apk|media)\//.test(url.pathname) && !/\.jpg$/.test(url.pathname)) return;   // big downloads/videos are never cached by the service worker (poster image is)                    // the APK download is never cached by the service worker
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
     try {
