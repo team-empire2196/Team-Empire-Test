@@ -1,24 +1,21 @@
-.login{position:relative;overflow:hidden}
-/* Login animation add-on (does not modify existing login logic) */
-.la-on .login .box{visibility:hidden;pointer-events:none}
-.la{position:absolute;inset:0;z-index:5;overflow:hidden;font-family:"Poppins",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.la svg.fxs{position:absolute;inset:0;pointer-events:none}
-.la .boy{position:absolute;left:0;top:0;will-change:transform}
-.la .boy svg{display:block;overflow:visible}
-.la .walk .legL{animation:lgw .45s ease-in-out infinite alternate}
-.la .walk .legR{animation:lgw .45s ease-in-out infinite alternate-reverse}
-.la .walk .armB{animation:lgw .45s ease-in-out infinite alternate-reverse}
-.la .walk svg{animation:bobw .45s ease-in-out infinite alternate}
-@keyframes lgw{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
-@keyframes bobw{from{transform:translateY(0)}to{transform:translateY(-5px)}}
-.la .lc{position:absolute;left:50%;top:50%;width:min(88vw,340px);transform:translate(-50%,-50%);padding:22px 20px;border-radius:22px;background:rgba(30,16,60,.62);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border:1px solid rgba(227,108,196,.65);box-shadow:0 20px 60px #000a,0 0 40px color-mix(in srgb,var(--acc) 27%,transparent) inset;color:#F3EFFB;opacity:0;z-index:3}
-.la .lc h2{margin:0 0 2px;font-size:24px;font-weight:700;color:var(--acc2);text-align:center}
-.la .lc p{margin:0 0 12px;text-align:center;font-size:13px;color:#C4BDDD}
-.la .lc label{display:block;font-size:12px;margin:10px 0 4px;color:#C4BDDD}
-.la .lc input{font-family:inherit;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.28);color:#fff}
-.la .pw{position:relative}.la .pw input{padding-right:70px}
-.la .pw button{position:absolute;right:6px;top:4px;min-height:34px;border:0;background:transparent;color:var(--acc2);font-family:inherit;font-weight:600}
-.la .lc .go{width:100%;margin-top:16px;min-height:46px;border:0;border-radius:12px;background:linear-gradient(90deg,#7A4DFF,var(--acc2));color:var(--on-acc);font-family:inherit;font-weight:700;font-size:16px;box-shadow:0 6px 20px color-mix(in srgb,var(--acc) 40%,transparent)}
-.la .lc .lerr{color:#FF8A80;font-size:13px;min-height:18px;margin-top:8px;text-align:center}
-.la .skipbtn{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:14px;z-index:6;background:#ffffff18;color:#fff;border:1px solid #ffffff40;border-radius:10px;min-height:40px;padding:0 14px;font-family:inherit}
-.la.done .skipbtn{display:none}
+/* Cinematic, restrained login atmosphere. No replacement form or authentication logic. */
+.login.cinematic-login{position:relative;isolation:isolate;overflow:hidden;min-height:100svh;background:#090b18;background-image:radial-gradient(ellipse at 50% 8%,#30234f 0%,#17152d 38%,#090b18 78%)}
+.login-atmosphere{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;contain:strict}
+.login-haze{position:absolute;width:72vw;height:72vw;max-width:900px;max-height:900px;border-radius:50%;filter:blur(90px);opacity:.2;will-change:transform}
+.haze-one{left:-28%;top:-38%;background:radial-gradient(circle,#8064d5 0%,#514079 28%,transparent 68%);animation:hazeDriftA 28s ease-in-out infinite alternate}
+.haze-two{right:-32%;bottom:-52%;background:radial-gradient(circle,#a34c83 0%,#53336d 30%,transparent 70%);animation:hazeDriftB 34s ease-in-out infinite alternate}
+.login-grain{position:absolute;inset:-50%;opacity:.12;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E");transform:rotate(-8deg)}
+.login-light{position:absolute;inset:-35%;background:linear-gradient(112deg,transparent 35%,rgba(205,190,255,.035) 46%,rgba(235,220,255,.09) 50%,rgba(205,190,255,.025) 54%,transparent 65%);transform:translateX(-45%) rotate(-8deg);animation:loginLightSweep 16s ease-in-out 1.2s infinite}
+.login-particles{position:absolute;inset:0}.login-particles i{position:absolute;left:var(--x);top:var(--y);width:2px;height:2px;border-radius:50%;background:#e9dcff;opacity:0;box-shadow:0 0 9px 2px rgba(201,181,255,.28);animation:particleRise var(--duration) ease-in-out var(--delay) infinite}
+.login .box{position:relative;z-index:1;width:min(100%,390px);padding:26px 24px 22px;border:1px solid rgba(220,207,255,.22);border-radius:22px;background:linear-gradient(145deg,rgba(38,31,65,.84),rgba(17,17,37,.88));-webkit-backdrop-filter:blur(24px) saturate(1.25);backdrop-filter:blur(24px) saturate(1.25);box-shadow:0 28px 90px rgba(0,0,0,.48),inset 0 1px rgba(255,255,255,.09);opacity:0;transform:translateY(22px) scale(.975);filter:blur(8px);transition:opacity .9s ease,transform 1.05s cubic-bezier(.16,1,.3,1),filter .9s ease,border-color .5s ease}
+.login.login-ready .box{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+.login .box:before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(135deg,rgba(255,255,255,.3),rgba(190,160,255,.05) 38%,rgba(227,108,196,.18));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.login .box img{filter:drop-shadow(0 10px 24px rgba(0,0,0,.3));animation:logoSettle 1.2s cubic-bezier(.2,.8,.2,1) both}
+.login .box label{color:#c5bddb}.login .box input{background:rgba(8,10,24,.48);border-color:rgba(220,207,255,.2);transition:border-color .25s,box-shadow .25s,background .25s}.login .box input:focus{outline:none;border-color:#ad91ff;box-shadow:0 0 0 3px rgba(122,77,255,.16);background:rgba(8,10,24,.68)}
+.login .box button{transition:transform .2s ease,filter .2s ease,box-shadow .2s ease}.login .box button:hover{filter:brightness(1.08)}.login .box button:active{transform:translateY(1px) scale(.985)}
+@keyframes hazeDriftA{to{transform:translate(12vw,10vh) scale(1.12)}}@keyframes hazeDriftB{to{transform:translate(-10vw,-8vh) scale(.9)}}
+@keyframes loginLightSweep{0%,12%{transform:translateX(-55%) rotate(-8deg);opacity:0}24%{opacity:.8}48%{transform:translateX(55%) rotate(-8deg);opacity:0}100%{transform:translateX(55%) rotate(-8deg);opacity:0}}
+@keyframes particleRise{0%{opacity:0;transform:translate3d(0,24px,0) scale(.7)}18%{opacity:.55}75%{opacity:.3}100%{opacity:0;transform:translate3d(var(--drift),-65px,0) scale(1.15)}}
+@keyframes logoSettle{0%{transform:translateY(-9px) scale(.94);opacity:.5}100%{transform:translateY(0) scale(1);opacity:1}}
+@media(max-width:520px){.login.cinematic-login{padding:20px}.login .box{padding:23px 19px;border-radius:19px}.login-haze{filter:blur(65px)}}
+@media(prefers-reduced-motion:reduce){.login-haze,.login-light,.login-particles i,.login .box img{animation:none!important}.login .box{opacity:1;transform:none;filter:none;transition:none}}
