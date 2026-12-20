@@ -203,35 +203,3 @@ a.row{text-decoration:none;color:inherit}
 .wl .ty{color:#fff;text-shadow:0 2px 16px #000d,0 0 6px #000b}
 .wl .gr,.wl .qt,.wl .pl{text-shadow:0 1px 10px #000d,0 0 4px #000a}
 .wl .stt div{background:#1a0d38cc;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-
-/* ===== Cinematic motion polish across the portal ===== */
-:root{--motion-ease:cubic-bezier(.2,.75,.25,1)}
-.page{animation:pageArrive .48s var(--motion-ease) both}
-@keyframes pageArrive{from{opacity:0;transform:translate3d(0,9px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
-.card{transition:transform .28s var(--motion-ease),box-shadow .28s ease,border-color .28s ease,background-color .28s ease}
-a.card.tap:active{transform:translateY(1px) scale(.99)}
-a.card.tap:hover{transform:translateY(-2px);box-shadow:0 10px 26px #0002;border-color:color-mix(in srgb,var(--acc) 42%,var(--line))}
-.row,.chip,.back,.btn,.ib{transition:transform .22s var(--motion-ease),background-color .22s ease,border-color .22s ease,box-shadow .22s ease}
-.row:active,.chip:active,.back:active,.btn:active{transform:scale(.99)}
-.tx{background:radial-gradient(ellipse at 50% 46%,rgba(67,49,105,.96),rgba(13,10,27,.985) 72%);transition:opacity .28s ease;backdrop-filter:blur(12px)}
-.fxl{width:min(48vw,190px)}
-.fxl img{animation:logoGlowRefined 1.15s var(--motion-ease) both;filter:drop-shadow(0 12px 28px rgba(0,0,0,.28))}
-@keyframes logoGlowRefined{0%{opacity:0;transform:translateY(8px) scale(.94);filter:blur(5px) drop-shadow(0 0 0 transparent)}65%{opacity:1;filter:blur(0) drop-shadow(0 0 20px color-mix(in srgb,var(--acc) 30%,transparent))}100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0) drop-shadow(0 8px 24px rgba(0,0,0,.3))}}
-.fxl .flare{inset:-32%;opacity:.65;animation:flareRefined 1.4s ease-out both}
-@keyframes flareRefined{0%{opacity:0;transform:scale(.78)}55%{opacity:.65}100%{opacity:.22;transform:scale(1.08)}}
-.fxl .ring{border:1px solid rgba(220,205,255,.2);inset:4%;animation:spin 12s linear infinite}
-.fxl .ring.r2{inset:-8%;border:1px solid rgba(227,108,196,.18);border-left-color:rgba(227,108,196,.55);animation:spin 19s linear infinite reverse}
-.fxl .scan{display:none}
-.aud{background:rgba(8,8,20,.88);backdrop-filter:blur(18px);transition:opacity .35s ease}
-.aud .lg{filter:drop-shadow(0 10px 26px rgba(0,0,0,.3))}
-.aud .bob{animation:bob 2.8s ease-in-out infinite}
-.aud .wave i{opacity:.55;animation:wv 1.3s ease-in-out infinite}
-@keyframes wv{50%{height:24px;opacity:.85}}
-.wl{background:radial-gradient(ellipse at 50% 38%,#292044 0%,#111020 52%,#080912 100%)}
-.wl .wc>*{transition:opacity .7s ease,transform .8s var(--motion-ease)}
-.wl .lg{filter:drop-shadow(0 12px 30px rgba(0,0,0,.32))}
-.wl .ph{box-shadow:0 0 0 5px rgba(255,255,255,.07),0 12px 36px rgba(0,0,0,.3);animation:ringp 5s ease-in-out infinite}
-@keyframes ringp{50%{box-shadow:0 0 0 8px rgba(255,255,255,.035),0 14px 42px rgba(0,0,0,.36)}}
-.wl .pb{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.14)}
-.wl .pb i{box-shadow:0 0 10px color-mix(in srgb,var(--acc2) 28%,transparent)}
-@media(prefers-reduced-motion:reduce){.page{animation:none}.card,.row,.chip,.back,.btn,.ib,.tx,.wl .wc>*{transition:none!important}.fxl img,.fxl .flare,.fxl .ring,.aud .bob,.aud .wave i,.wl .ph{animation:none!important}}

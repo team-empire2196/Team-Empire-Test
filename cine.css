@@ -1,0 +1,27 @@
+/* Cinematic backgrounds, glass login card, calm page transition (add-on; replaces the cartoon login intro) */
+.cine{position:fixed;inset:0;z-index:0;pointer-events:none;background:#140A2B center/cover no-repeat;overflow:hidden}
+.cine .cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .9s ease;filter:saturate(1.05) contrast(1.03)}
+.cine .cv.on{opacity:1}
+.cine .cshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,10,43,.78) 0%,rgba(20,10,43,.64) 45%,rgba(20,10,43,.82) 100%)}
+:root[data-theme=light] .cine .cshade,:root[data-pg=perf]:not([data-theme=dark]) .cine .cshade{background:linear-gradient(180deg,rgba(237,231,249,.86) 0%,rgba(237,231,249,.78) 50%,rgba(227,218,245,.9) 100%)}
+body.has-cine{background:transparent}
+/* login: glass card over the video */
+.login .box{background:rgba(24,12,50,.48);-webkit-backdrop-filter:blur(18px) saturate(1.35);backdrop-filter:blur(18px) saturate(1.35);border:1px solid rgba(255,255,255,.24);border-radius:22px;padding:22px 20px;box-shadow:0 24px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.2);animation:cbox 1s cubic-bezier(.2,.8,.2,1) .3s both}
+.login .box img{filter:drop-shadow(0 6px 18px rgba(0,0,0,.5));animation:clogo 1.2s cubic-bezier(.2,.8,.2,1) .15s both}
+.login .box h1{text-shadow:0 2px 14px rgba(0,0,0,.6)}
+.login .box input{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);color:#fff;transition:border-color .25s,background .25s}
+.login .box input:focus{outline:none;border-color:var(--acc2);background:rgba(255,255,255,.16)}
+@keyframes cbox{from{opacity:0;transform:translateY(26px) scale(.97);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes clogo{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
+.vidbg{animation:cfade 1.4s ease both}.vidshade{background:radial-gradient(ellipse at 50% 52%,rgba(10,5,24,.5) 0%,rgba(10,5,24,0) 62%),linear-gradient(180deg,rgba(10,5,24,.45) 0%,rgba(10,5,24,0) 30%,rgba(10,5,24,0) 65%,rgba(10,5,24,.6) 100%)}
+@keyframes cfade{from{opacity:0}to{opacity:1}}
+/* page change: calm blur-dark dissolve with a small logo (no rings / scan lines) */
+.tx{background:rgba(10,5,24,.5);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:opacity .28s ease}
+.fxl{width:min(26vw,100px)}.fxl .ring,.fxl .scan,.fxl .flare{display:none}
+.fxl img{animation:clogo .45s ease-out both;filter:drop-shadow(0 4px 16px rgba(0,0,0,.5))}
+/* welcome screen over a clip */
+.wl .wlvid{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;animation:cfade 1.2s ease both}
+.wl .wlshade{position:fixed;inset:0;z-index:0;background:linear-gradient(180deg,rgba(10,5,24,.7),rgba(10,5,24,.45) 45%,rgba(10,5,24,.8))}
+@media (prefers-reduced-motion:reduce){.login .box,.login .box img,.vidbg{animation:none}.cine .cv{transition:none}}
+/* phones in portrait: card stays in the middle, glassier + compact so the full clip shows through it */
+@media (orientation:portrait) and (max-width:700px){.login .box{max-width:320px;padding:16px 16px;background:rgba(24,12,50,.16);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:rgba(255,255,255,.35)}.login .box h1,.login .box label{text-shadow:0 1px 8px #000,0 0 3px #000}.login .box img{width:68px;height:68px;margin-bottom:4px}.login .box h1{font-size:20px;margin:2px 0}.login .box label{margin:8px 0 3px}.login .box input{background:rgba(255,255,255,.14)}}
