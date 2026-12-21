@@ -203,7 +203,7 @@ function parseSalary(ws){const sh=new Sheet(ws,2),dcol=sh.col(["Date"]),idc=sh.c
   if(ids.length>1){const i2=ids[1],sk2=sh.col(["Agent-Skill"],0,false),ct=sh.col(["Category"],0,false);for(const r of sh.data){if(blank(r[i2]))continue;const eid=tryIntStr(r[i2]);if(eid===null)continue;side.set(eid,{skill:sk2!==null?clean(r[sk2]):"",category:ct!==null?clean(r[ct]):""})}}
   const t=sh.rows[0].find(v=>truthy(v)&&norm(v).includes("kpi"));return [rows,side,clean(t===undefined?"":t)]}
 const money=x=>pyRound(x+1e-9,2);
-function salaryForAgent(rows,side,curCat,eid,mode){const cfg=SALARY_CFG,mine=rows.filter(r=>r.eid===eid).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0),days=[],basic=new Map(),hours=new Map();
+function salaryForAgent(rows,side,curCat,eid,mode,rg){const cfg=SALARY_CFG,mine=rows.filter(r=>r.eid===eid&&(!rg||(r.date>=rg[0]&&r.date<=rg[1]))).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0),days=[],basic=new Map(),hours=new Map();
   const sc=side.get(eid);const cat=(mode==="prev"?(sc?sc.category:undefined):curCat)||"D";const rate=cat in cfg.bonusPerHour?cfg.bonusPerHour[cat]:0;let tot=0,bp=0,bo2=0;
   for(const r of mine){const h=r.total/3600;if(h<=0)continue;const sk=mode==="prev"?r.skill:cfg.currentExpectedSkill;const b=h*(sk in cfg.basicPerHour?cfg.basicPerHour[sk]:0),bo=h*rate;
     days.push({date:r.date,shift:r.roster,skill:sk,hours:pyRound(h,4),basic:pyRound(b,4),bonus:pyRound(bo,4),pay:pyRound(b+bo,4)});
@@ -258,7 +258,7 @@ async function build(wb,opts={}){
   const sal={config:SALARY_CFG,kpiSideTitle:sideTitle,side:{},byAgent:{}};for(const [e,v] of side)sal.side[e]=v;
   const cset=new Map();for(const r of salRows){const c=cycleOf(r.date);cset.set(c.join("|"),c)}const cycles=[...cset.values()].sort((x,y)=>x[0]<y[0]?-1:x[0]>y[0]?1:x[1]<y[1]?-1:x[1]>y[1]?1:0);
   sal.cycles=cycles.map(([a,b])=>{const ds=salRows.filter(r=>{const c=cycleOf(r.date);return c[0]===a&&c[1]===b}).map(r=>r.date);return {start:a,end:b,firstDay:ds.reduce((m,x)=>x<m?x:m),lastDay:ds.reduce((m,x)=>x>m?x:m)}});
-  for(const a of kagents)sal.byAgent[a.eid]={prev:salaryForAgent(salRows,side,a.category,a.eid,"prev"),cur:salaryForAgent(salRows,side,a.category,a.eid,"cur")};
+  const curCyc=cycles[cycles.length-1],prevCyc=cycles.length>1?cycles[cycles.length-2]:curCyc;for(const a of kagents)sal.byAgent[a.eid]={prev:salaryForAgent(salRows,side,a.category,a.eid,"prev",prevCyc),cur:salaryForAgent(salRows,side,a.category,a.eid,"cur",curCyc)};
   if(cycles.length<2)warn.push(`Salary Data has ${cycles.length} payroll cycle(s): [${cycles.map(c=>`('${c[0]}', '${c[1]}')`).join(", ")}]. Not two side-by-side blocks; both dropdown views use the same dates.`);
   /* verification (same checks as the Python script) */
   const ver={};const A=e=>agents.get(e);const byeid=new Map(kagents.map(a=>[a.eid,a]));

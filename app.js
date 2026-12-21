@@ -150,7 +150,7 @@ function pgDetail(eid,m){const a=A(eid);return `<a class="back" href="#/perf/${e
 
 /* ---------- salary ---------- */
 function pgSalary(eid){ const S=DATA.salary[MONTH]; if(!S)return `<div class="note">No salary data.</div>`;
-  const cyc=S.cycles[S.cycles.length-1]; const modeLbl={prev:"Previous salary cycle",cur:"Current expected salary"};
+  const cyc=(SALMODE==="prev"&&S.cycles.length>1)?S.cycles[S.cycles.length-2]:S.cycles[S.cycles.length-1]; const modeLbl={prev:"Previous salary cycle",cur:"Current expected salary"};
   let h=viewBar()+`<h1>Salary Data</h1><div class="chips">${["prev","cur"].map(k=>`<button class="chip ${SALMODE===k?"on":""}" data-sm="${k}">${modeLbl[k]}</button>`).join("")}</div>`;
   const a=A(eid); const s=S.byAgent[eid][SALMODE];
   h+=`<div class="note">Cycle ${dstr(cyc.start)} – ${dstr(cyc.end)} · data up to ${dstr(cyc.lastDay)}${SALMODE==="cur"?" · <b>in progress</b> (days present in the data only)":""}. ${SALMODE==="prev"?"Uses the "+esc(S.kpiSideTitle||"previous KPI")+" bucket and each day's own skill.":"Uses the current KPI category and the Premium rate."}</div>`;
@@ -163,7 +163,7 @@ function pgSalary(eid){ const S=DATA.salary[MONTH]; if(!S)return `<div class="no
     const T=AG().reduce((x,g)=>x+S.byAgent[g.eid][SALMODE].total,0);h+="<h2>Team table</h2>"+tbl(["Agent","Cat","Hours","Basic","Bonus","Total"],rows)+`<div class="kv"><span>Team total</span><b>${money(T)}</b></div>`}
   return h}
 function pgSalaryAll(){ const S=DATA.salary[MONTH]; if(!S)return `<div class="note">No salary data.</div>`;
-  const cyc=S.cycles[S.cycles.length-1],modeLbl={prev:"Previous salary cycle",cur:"Current expected salary"},ags=AG();
+  const cyc=(SALMODE==="prev"&&S.cycles.length>1)?S.cycles[S.cycles.length-2]:S.cycles[S.cycles.length-1],modeLbl={prev:"Previous salary cycle",cur:"Current expected salary"},ags=AG();
   const sm=g=>S.byAgent[g.eid][SALMODE]; let tot=0,basic=0,bonus=0,hours=0;const bySkill={},hSkill={},byDay={};
   ags.forEach(g=>{const s=sm(g);tot+=s.total;basic+=s.basic;bonus+=s.bonus;hours+=s.hours;for(const k in s.basicBySkill){bySkill[k]=(bySkill[k]||0)+s.basicBySkill[k];hSkill[k]=(hSkill[k]||0)+s.hoursBySkill[k]}s.days.forEach(d=>byDay[d.date]=(byDay[d.date]||0)+d.pay)});
   const days=Object.keys(byDay).sort(),mx=Math.max(1,...days.map(d=>byDay[d])),bw=300/Math.max(1,days.length);
