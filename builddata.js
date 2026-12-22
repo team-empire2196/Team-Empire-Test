@@ -255,13 +255,41 @@ async function build(wb,opts={}){
       escalation:esum?{valid:Math.trunc(esum.valid),invalid:Math.trunc(esum.invalid),acc:esum.acc,invalidTickets:[],detailMissing:true,note:"Ticket list is not in 'Escalation Accuracy Raw' for this agent; counts come from the summary sheet."}
           :{valid:er.length-inv.length,invalid:inv.length,acc:er.length?(er.length-inv.length)/er.length:null,invalidTickets:inv},
       service:svc.get(e)||[]})}
+  /* reconcile: where the KPI sheet value is MISSING or DIFFERENT from the raw sheets, the RAW (actual) value is used (twin of build_data.py) */
+  const recon=[],kby=new Map(kagents.map(a=>[a.eid,a])),isN=x=>typeof x==="number"&&isFinite(x);
+  const secOf=x=>{if(typeof x!=="string")return null;if(x.trim().toLowerCase().startsWith("no extra"))return 0;const q=x.split(":").map(Number);return(q.length===3&&q.every(isFinite))?q[0]*3600+q[1]*60+q[2]:null};
+  const CATS=[["A+",3.5],["A",2.99],["B",2.48],["C",1.97]],catOf=f=>{for(const [n,t] of CATS)if(f>=t-1e-9)return n;return"D"};
+  const catOk=kagents.every(a=>!(isN(a.final)&&["A+","A","B","C","D"].includes(a.category))||catOf(a.final)===a.category);
+  const r10=x=>Math.round(x*1e10)/1e10;
+  for(const [e,ag] of agents){const k=ag.kpi,ps=k.params,ka=kby.get(e);
+    const put=(key,raw,label)=>{const old=ps[key].value;ps[key].kpiSheetValue=old;ps[key].value=r10(raw);ps[key].src="raw";recon.push({eid:e,name:ag.name,metric:label,kpiSheet:old,raw:Math.round(raw*1e6)/1e6})};
+    const need=(key,raw,tol=1e-6)=>{const v=ps[key].value;return raw!==null&&raw!==undefined&&(!isN(v)||Math.abs(v-raw)>tol)};
+    const q=ag.quality;
+    if(q.audits){if(need("ce",q.cePct))put("ce",q.cePct,"CE %");if(need("empathy",q.empathyPct))put("empathy",q.empathyPct,"Empathy %")}
+    if(need("dkb",ag.dkb.pct))put("dkb",ag.dkb.pct,"DKB attendance %");
+    if(need("adherence",ag.attendance.adherence))put("adherence",ag.attendance.adherence,"Schedule adherence");
+    if(need("escalation",ag.escalation.acc))put("escalation",ag.escalation.acc,"Escalation accuracy");
+    const days=ag.attendance.days;
+    if(days.length)for(const [fld,rk,label] of [["roster","rosterCount","Roster days"],["present","presentCount","Present days"],["absent","absentCount","Absent days"]]){const rv=pySum(days.map(d=>d[rk]||0));if(!isN(k[fld])||Math.abs(k[fld]-rv)>1e-6){recon.push({eid:e,name:ag.name,metric:label,kpiSheet:k[fld],raw:rv});k[fld]=rv;ka[fld]=rv}}
+    const ob=ag.overbreak;
+    if(ob.days.length){const net=ob.netSec,rawx=Math.max(net,0),kvs=secOf(ps.break.extraBreak);
+      if(kvs===null||Math.abs(kvs-rawx)>1){const tgt=pySum(days.filter(d=>d.targetBreak!==null&&d.targetBreak!==undefined&&(d.rosterCount||0)>0).map(d=>d.targetBreak));
+        const b=ps.break;b.kpiSheetValue=b.value;b.kpiSheetExtraBreak=b.extraBreak;b.src="raw";b.extraBreak=rawx>0?hms(rawx):"No Extra Break";if(tgt>0)b.value=r10(1+net/tgt);
+        recon.push({eid:e,name:ag.name,metric:"Extra break",kpiSheet:kvs!==null?hms(kvs):null,raw:b.extraBreak});
+        const ns=net<=0?b.max:0;
+        if(b.max!==null&&b.max!==undefined&&Math.abs(ns-(b.score||0))>1e-9){b.score=ns;b.status=(ns>=b.max-1e-9&&b.max>0)?"green":"red";
+          const tot=pySum(["ce","empathy","fcr","service","adherence","login","aht","csat","break"].map(x=>ps[x].score||0)),ext=(ps.dkb.score||0)+(ps.quiz.score||0)+(ps.escalation.score||0);
+          k.totalScore=tot;k.final=ext*tot+tot;ka.final=k.final;ka.totalScore=tot;
+          if(catOk){k.category=catOf(k.final);ka.category=k.category}else warn.push(`${ag.name}: break score changed after using raw data, final score updated but the category could not be re-derived.`)}}}}
+  if(recon.length){const by=new Map();for(const r of recon){if(!by.has(r.metric))by.set(r.metric,[]);by.get(r.metric).push(r.name)}
+    for(const [m,names] of by)warn.push(`KPI sheet value missing/different from the raw sheets for ${m} (${names.length} agent${names.length!==1?"s":""}: ${names.slice(0,6).join(", ")}${names.length>6?"...":""}) - the raw (actual) value is shown.`)}
   const sal={config:SALARY_CFG,kpiSideTitle:sideTitle,side:{},byAgent:{}};for(const [e,v] of side)sal.side[e]=v;
   const cset=new Map();for(const r of salRows){const c=cycleOf(r.date);cset.set(c.join("|"),c)}const cycles=[...cset.values()].sort((x,y)=>x[0]<y[0]?-1:x[0]>y[0]?1:x[1]<y[1]?-1:x[1]>y[1]?1:0);
   sal.cycles=cycles.map(([a,b])=>{const ds=salRows.filter(r=>{const c=cycleOf(r.date);return c[0]===a&&c[1]===b}).map(r=>r.date);return {start:a,end:b,firstDay:ds.reduce((m,x)=>x<m?x:m),lastDay:ds.reduce((m,x)=>x>m?x:m)}});
   const curCyc=cycles[cycles.length-1],prevCyc=cycles.length>1?cycles[cycles.length-2]:curCyc;for(const a of kagents)sal.byAgent[a.eid]={prev:salaryForAgent(salRows,side,a.category,a.eid,"prev",prevCyc),cur:salaryForAgent(salRows,side,a.category,a.eid,"cur",curCyc)};
   if(cycles.length<2)warn.push(`Salary Data has ${cycles.length} payroll cycle(s): [${cycles.map(c=>`('${c[0]}', '${c[1]}')`).join(", ")}]. Not two side-by-side blocks; both dropdown views use the same dates.`);
   /* verification (same checks as the Python script) */
-  const ver={};const A=e=>agents.get(e);const byeid=new Map(kagents.map(a=>[a.eid,a]));
+  const ver={};ver["Values taken from RAW because the KPI sheet value was missing/different (now shown as raw)"]={compared:agents.size,mismatches:recon.length,detail:recon.slice(0,12)};const A=e=>agents.get(e);const byeid=new Map(kagents.map(a=>[a.eid,a]));
   const check=(name,pairs,tol=1e-6)=>{const mism=[];for(const [e,kv,mine] of pairs){if(kv===null&&mine===null)continue;let ok;try{ok=Math.abs(toFloat(kv)-toFloat(mine))<=tol}catch(x){ok=(kv===mine)}if(!ok)mism.push([e,A(e).name,kv,mine])}ver[name]={compared:pairs.length,mismatches:mism.length,detail:mism.slice(0,12)}};
   const P=(a,k)=>a.params[k].value,isNum=v=>typeof v==="number"||typeof v==="boolean";
   const cePairs=[],empPairs=[],dkPairs=[],adhPairs=[],escPairs=[];
